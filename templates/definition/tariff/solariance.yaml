@@ -1,0 +1,47 @@
+template: solariance
+link: https://www.solariance.de/integrations/evcc/
+products:
+  - brand: Solariance
+requirements:
+  description:
+    en: |
+      Requires a [solariance.de](https://www.solariance.de/integrations/evcc/) account with a PV system and an API token. A read-only token is enough; create it in your account under API tokens.
+      The free plan covers today and tomorrow, paid plans up to five days. Each read counts towards the plan's hourly API allowance (free plan: 30 per hour); evcc reads once per hour and system.
+    de: |
+      Benötigt ein Konto bei [solariance.de](https://www.solariance.de/integrations/evcc/) mit einer PV-Anlage und einen API-Token. Ein Token mit Leserechten genügt; anlegen im Konto unter API-Tokens.
+      Der kostenlose Plan umfasst heute und morgen, bezahlte Pläne bis zu fünf Tage. Jeder Abruf zählt zum stündlichen API-Kontingent des Plans (kostenlos: 30 pro Stunde); evcc ruft einmal pro Stunde und Anlage ab.
+  evcc: ["skiptest"]
+group: solar
+
+protocols: [http]
+cloud: true
+params:
+  - name: token
+    required: true
+    description:
+      generic: API Token
+  - name: system_id
+    required: true
+    description:
+      en: PV system
+      de: PV-Anlage
+    help:
+      en: Select the PV system once the token is entered. Add one Solariance forecast per system; evcc adds them up.
+      de: Nach Eingabe des Tokens die PV-Anlage wählen. Pro Anlage eine Solariance-Prognose anlegen; evcc addiert sie.
+    service: http/get?uri=https://api.solariance.de/v1/system/list&token={token}&jq=.data.systems&value=.system_id&label=.name
+  - name: interval
+    default: 1h
+    advanced: true
+
+render: |
+  type: custom
+  tariff: solar
+  features: ["cacheable"]
+  forecast:
+    source: http
+    uri: https://api.solariance.de/v1/forecast/evcc?system_id={{ .system_id }}
+    auth:
+      type: bearer
+      token: {{ .token }}
+    jq: .data.rates | tostring
+  interval: {{ .interval }}

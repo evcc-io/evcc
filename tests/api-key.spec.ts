@@ -50,7 +50,7 @@ async function generateKey(
 }
 
 test("generate first key", async ({ page }) => {
-  await start(BASIC, "password.sql", "");
+  await start(BASIC, "password.sql", ["--disable-onboarding"]);
   const modal = await loginAndOpenApiKey(page);
 
   await expect(modal.getByRole("button", { name: "Generate API Key" })).toBeVisible();
@@ -70,7 +70,7 @@ test("generate first key", async ({ page }) => {
 });
 
 test("regenerate replaces old key", async ({ page, request }) => {
-  await start(BASIC, "password.sql", "");
+  await start(BASIC, "password.sql", ["--disable-onboarding"]);
   const modal = await loginAndOpenApiKey(page);
 
   const first = await generateKey(page, modal, "Generate API Key");
@@ -102,7 +102,7 @@ test("api key authenticates protected endpoints and bypasses backup pw", async (
   page,
   request,
 }) => {
-  await start(BASIC, "password.sql", "");
+  await start(BASIC, "password.sql", ["--disable-onboarding"]);
   const modal = await loginAndOpenApiKey(page);
   const key = await generateKey(page, modal, "Generate API Key");
 
@@ -124,8 +124,48 @@ test("api key authenticates protected endpoints and bypasses backup pw", async (
   await stop();
 });
 
+test("api key backup and restore with backup password", async ({ page, request }) => {
+  await start(BASIC, "password.sql", ["--disable-onboarding"]);
+  const modal = await loginAndOpenApiKey(page);
+  const key = await generateKey(page, modal, "Generate API Key");
+  const headers = { Authorization: `Bearer ${key}` };
+  const backupPassword = "backup-secret";
+
+  // unencrypted without backup password
+  const plain = await request.get("/api/db/backup", { headers });
+  expect(plain.headers()["content-disposition"] || "").not.toContain(".age");
+  expect((await plain.body()).subarray(0, 15).toString()).toBe("SQLite format 3");
+
+  const encrypted = await request.get("/api/db/backup", {
+    headers: { ...headers, "X-Backup-Password": backupPassword },
+  });
+  expect(encrypted.headers()["content-disposition"] || "").toContain(".db.age");
+  const buffer = await encrypted.body();
+  expect(buffer.subarray(0, 21).toString()).toBe("age-encryption.org/v1");
+
+  const multipart = {
+    file: { name: "backup.db.age", mimeType: "application/octet-stream", buffer },
+  };
+  const missing = await request.post("/api/db/restore", { headers, multipart });
+  expect(missing.status()).toBe(422);
+
+  const wrong = await request.post("/api/db/restore", {
+    headers: { ...headers, "X-Backup-Password": "wrong" },
+    multipart,
+  });
+  expect(wrong.status()).toBe(422);
+
+  const restored = await request.post("/api/db/restore", {
+    headers: { ...headers, "X-Backup-Password": backupPassword },
+    multipart,
+  });
+  expect(restored.status()).toBe(204);
+
+  await stop();
+});
+
 test("api key cannot rotate itself without admin password", async ({ page, request }) => {
-  await start(BASIC, "password.sql", "");
+  await start(BASIC, "password.sql", ["--disable-onboarding"]);
   const modal = await loginAndOpenApiKey(page);
   const key = await generateKey(page, modal, "Generate API Key");
 
@@ -148,7 +188,7 @@ test("api key cannot rotate itself without admin password", async ({ page, reque
 });
 
 test("api key cannot change admin password without correct current", async ({ page, request }) => {
-  await start(BASIC, "password.sql", "");
+  await start(BASIC, "password.sql", ["--disable-onboarding"]);
   const modal = await loginAndOpenApiKey(page);
   const key = await generateKey(page, modal, "Generate API Key");
 
@@ -162,7 +202,7 @@ test("api key cannot change admin password without correct current", async ({ pa
 });
 
 test("disable-auth shows banner and disables actions", async ({ page }) => {
-  await start(BASIC, null, "--disable-auth");
+  await start(BASIC, null, ["--disable-auth", "--disable-onboarding"]);
   await page.goto("/#/config");
 
   await page.getByTestId("generalconfig-security").getByRole("button", { name: "edit" }).click();

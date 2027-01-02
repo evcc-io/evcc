@@ -92,14 +92,7 @@ func (lp *Loadpoint) activePhases() int {
 	measured := lp.getMeasuredPhases()
 	charger := lp.getChargerPhysicalPhases()
 
-	active := min(expect(vehicle), expect(physical), expect(measured), expect(charger))
-
-	// sanity check - we should not assume less active phases than actually measured
-	if measured > 0 && active < measured {
-		lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", measured, vehicle, physical)
-	}
-
-	return active
+	return min(expect(vehicle), expect(physical), expect(measured), expect(charger))
 }
 
 // MinActivePhases returns the minimum number of active phases for the loadpoint.
@@ -111,7 +104,8 @@ func (lp *Loadpoint) MinActivePhases() int {
 
 // minActivePhases returns the minimum number of active phases for the loadpoint.
 func (lp *Loadpoint) minActivePhases() int {
-	if lp.hasPhaseSwitching() || lp.phasesConfigured == 1 {
+	// configured phases are both minimum and maximum, only automatic scales down to 1p
+	if lp.hasPhaseSwitching() && lp.phasesConfigured == 0 {
 		return 1
 	}
 
@@ -145,9 +139,10 @@ func (lp *Loadpoint) maxActivePhases() int {
 	return min(expect(vehicle), expect(physical), expect(measured), expect(charger))
 }
 
+// getVehiclePhases returns the configured vehicle phases, or the observed phases if the vehicle uses more
 func (lp *Loadpoint) getVehiclePhases() int {
-	if v := lp.GetVehicle(); v != nil {
-		return v.Phases()
+	if v := lp.GetVehicle(); v != nil && v.Phases() > 0 {
+		return max(v.Phases(), lp.observedPhases)
 	}
 
 	return 0
@@ -167,9 +162,10 @@ func (lp *Loadpoint) hasPhaseSwitching() bool {
 
 // syncChargerPhases synchronizes the assumed phase state with the charger's actual state.
 // Chargers may reconfigure phases internally, i.e. when the vehicle is (dis)connected.
-func (lp *Loadpoint) syncChargerPhases() error {
+// Unknown phases (0, i.e. after startup) are seeded from the charger without warning.
+func (lp *Loadpoint) syncChargerPhases(disabled bool) error {
 	phases := lp.GetPhases()
-	if !lp.hasPhaseSwitching() || phases <= 0 {
+	if !lp.hasPhaseSwitching() {
 		return nil
 	}
 
@@ -183,10 +179,18 @@ func (lp *Loadpoint) syncChargerPhases() error {
 		}
 
 		if chargerPhases > 0 && chargerPhases != phases {
-			lp.log.WARN.Printf("charger logic error: phases mismatch (got %d, expected %d)", chargerPhases, phases)
+			// a disabled charger may switch phases without the loadpoint
+			if phases > 0 && !disabled {
+				lp.log.WARN.Printf("charger logic error: phases mismatch (got %d, expected %d)", chargerPhases, phases)
+			}
 			lp.SetPhases(chargerPhases)
 		}
 
+		return nil
+	}
+
+	// measured phases are stale while disabled, keep the enabled-only fallback
+	if disabled {
 		return nil
 	}
 
@@ -196,8 +200,11 @@ func (lp *Loadpoint) syncChargerPhases() error {
 		chargerPhases = 3
 	}
 
-	if chargerPhases > phases {
-		lp.log.WARN.Printf("charger logic error: phases mismatch (got %d measured, expected %d)", chargerPhases, phases)
+	// 1p measured does not confirm 1p enabled (1p vehicle on 3p), hence never seeds unknown phases
+	if chargerPhases > max(phases, 1) {
+		if phases > 0 {
+			lp.log.WARN.Printf("charger logic error: phases mismatch (got %d measured, expected %d)", chargerPhases, phases)
+		}
 		lp.SetPhases(chargerPhases)
 	}
 

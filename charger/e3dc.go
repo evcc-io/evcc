@@ -46,7 +46,6 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/sponsor"
-	"github.com/sirupsen/logrus"
 	"github.com/spali/go-rscp/rscp"
 	"github.com/spf13/cast"
 )
@@ -121,12 +120,8 @@ var e3dcOnce sync.Once
 func NewE3dc(ctx context.Context, cfg rscp.ClientConfig, id uint8) (*E3dc, error) {
 	log := util.NewLogger("e3dc")
 
-	// Configure RSCP library logging to use evcc's TRACE level.
-	// Setting DebugLevel ensures we get detailed RSCP protocol output,
-	// but routing to TRACE.Writer() means it only appears when evcc is in trace mode.
 	e3dcOnce.Do(func() {
-		rscp.Log.SetLevel(logrus.DebugLevel)
-		rscp.Log.SetOutput(log.TRACE.Writer())
+		util.RouteLogrus(rscp.Log, log)
 	})
 
 	conn, err := rscp.NewClient(cfg)

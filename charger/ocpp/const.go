@@ -37,4 +37,5 @@ const (
 	KeyAlfenPlugAndChargeIdentifier      = "PlugAndChargeIdentifier"
 	KeyChargeAmpsPhaseSwitchingSupported = "ACPhaseSwitchingSupported"
 	KeyEvBoxSupportedMeasurands          = "evb_SupportedMeasurands"
+	KeyMeterValueSendTotalEnergy         = "MeterValueSendTotalEnergy"
 )

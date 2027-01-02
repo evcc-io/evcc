@@ -1,4 +1,5 @@
 template: electricitymaps
+link: https://www.electricitymaps.com/platform/api
 products:
   - brand: Electricity Maps
     description:
@@ -9,6 +10,8 @@ requirements:
     en: "CO₂ data for many countries from [electricitymaps.com](https://electricitymaps.com). The 'Free Personal Tier' unfortunately does not include forecast data. You'll need a commercial account from [portal.electricitymaps.com](https://portal.electricitymaps.com). Free trial available."
   evcc: ["skiptest"]
 group: co2
+protocols: [http]
+cloud: true
 params:
   - name: uri
     required: true
@@ -20,6 +23,7 @@ params:
     description:
       generic: Zone
     example: "DE"
+    service: http/get?uri=https://api.electricitymap.org/v3/zones&jq=to_entries&value=.key&label=.value.zoneName
     help:
       de: "siehe [api.electricitymap.org](https://api.electricitymap.org/v3/zones)"
       en: "see [api.electricitymap.org](https://api.electricitymap.org/v3/zones)"

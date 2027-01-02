@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/hems/smartgrid"
-	"github.com/evcc-io/evcc/server/db"
 	"github.com/evcc-io/evcc/util/locale"
 	"golang.org/x/text/language"
 )
@@ -20,7 +20,7 @@ func gridSessionsHandler(w http.ResponseWriter, r *http.Request) {
 
 	var res smartgrid.GridSessions
 
-	if txn := db.Instance.Order("created DESC").Find(&res); txn.Error != nil {
+	if txn := db.Instance.Order("unixepoch(created) DESC, id DESC").Find(&res); txn.Error != nil {
 		jsonError(w, http.StatusInternalServerError, txn.Error)
 		return
 	}

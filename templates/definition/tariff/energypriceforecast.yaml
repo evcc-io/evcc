@@ -1,58 +1,77 @@
 template: energypriceforecast
+link: https://energypriceforecast.eu/en/evcc-electricity-price-co2-forecast/
 products:
   - brand: Energy Price Forecast EU
     description:
       generic: Predicted spot prices
 requirements:
   description:
-    de: "Day-Ahead-Strompreise plus 4 Tage Prognose [energypriceforecast.eu](https://energypriceforecast.eu/de/evcc-strompreis-co2-prognose/)"
-    en: "Spot prices in day-ahead market plus 4 days prognosis [energypriceforecast.eu](https://energypriceforecast.eu)"
+    de: "Day-Ahead-Strompreise plus Prognose bis zu 9 Tage [energypriceforecast.eu](https://energypriceforecast.eu/de/evcc-strompreis-co2-prognose/)"
+    en: "Day-ahead spot prices plus a forecast of up to 9 days [energypriceforecast.eu](https://energypriceforecast.eu/en/evcc-electricity-price-co2-forecast/)"
   evcc: ["skiptest"]
 group: price
-countries: ["DE", "NL", "BE", "DK", "FR", "AT", "CZ", "PL", "FI", "SE", "NO"]
+countries:
+  [
+    "DE",
+    "NL",
+    "BE",
+    "DK",
+    "FR",
+    "AT",
+    "CZ",
+    "PL",
+    "FI",
+    "SE",
+    "NO",
+    "CH",
+    "IT",
+    "SK",
+    "RO",
+    "ES",
+    "PT",
+    "GR",
+    "BG",
+    "HU",
+    "SI",
+    "HR",
+    "GB",
+    "EE",
+    "LV",
+    "LT",
+    "IE",
+  ]
+protocols: [http]
+cloud: true
 params:
   - name: region
     example: DE
     type: choice
-    choice:
-      [
-        "DE",
-        "NL",
-        "BE",
-        "DK1",
-        "DK2",
-        "FR",
-        "AT",
-        "CZ",
-        "PL",
-        "FI",
-        "SE1",
-        "SE2",
-        "SE3",
-        "SE4",
-        "NO1",
-        "NO2",
-        "NO3",
-        "NO4",
-        "NO5",
-      ]
+    service: http/get?uri=https://api.energypriceforecast.eu/api/v2/markets&jq=.markets&value=.market&label=.name//.market
+    help:
+      en: "GB is a beta with hourly wholesale prices, not an exact half-hourly household tariff. Select GBP for prices in pounds."
+      de: "GB ist eine Beta mit stündlichen Börsenpreisen, kein exakter halbstündlicher Haushaltstarif. Für Preise in Pfund GBP auswählen."
     required: true
   - name: currency
-    choice: ["EUR", "DKK", "CZK", "PLN", "SEK", "NOK"]
+    choice: ["EUR", "DKK", "CZK", "PLN", "SEK", "NOK", "CHF", "RON", "GBP"]
+  - name: apikey
+    help:
+      en: "Without a key the forecast covers 48 hours, with a key up to 9 days. [Get an API key](https://energypriceforecast.eu/en/private-pro/)."
+      de: "Ohne Key reicht die Prognose 48 Stunden, mit Key bis zu 9 Tage. [API-Key erhalten](https://energypriceforecast.eu/de/private-pro/)."
   - name: horizon
-    default: 120
     type: int
-    unit: h
-    description:
-      en: Forecast horizon
-      de: Prognosehorizont
-    required: true
+    deprecated: true
   - preset: tariff-base
   - preset: tariff-features
 render: |
   type: custom
   {{ include "base" . }}
-  {{ include "features" (merge (dict "basefeatures" (list "cacheable")) .) }}
+  {{ include "features" (merge (dict "basefeatures" (list "cacheable")) (omit . "average")) }}
   forecast:
     source: http
-    uri: https://api.energypriceforecast.eu/api/v1/evcc/tariff?country={{.region}}&type=grid&currency={{.currency}}&hours={{.horizon}}
+    uri: https://api.energypriceforecast.eu/api/v2/evcc/tariff?country={{.region}}&type=grid&currency={{.currency}}{{ if .average }}&resolution=hourly{{ end }}
+    cache: 1m
+    {{ if .apikey }}
+    auth:
+      type: bearer
+      token: {{ .apikey }}
+    {{- end }}

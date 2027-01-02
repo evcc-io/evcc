@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"math"
@@ -52,7 +53,7 @@ func main() {
 			key = ""
 		case "token":
 			sponsor.Subject = arg // TODO placeholder
-			sponsor.Token = arg
+			sponsor.SetToken(arg)
 			key = ""
 		default:
 			params[key] = arg
@@ -65,7 +66,7 @@ func main() {
 		log.Fatal("unexpected number of parameters")
 	}
 
-	v, err := vehicle.NewCloudFromConfig(params)
+	v, err := vehicle.NewCloudFromConfig(context.Background(), params)
 	if err != nil {
 		log.Fatal(err)
 	}

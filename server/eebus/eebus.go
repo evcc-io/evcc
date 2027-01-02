@@ -10,30 +10,30 @@ import (
 	"time"
 
 	"dario.cat/mergo"
-	eebusapi "github.com/enbility/eebus-go/api"
-	service "github.com/enbility/eebus-go/service"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/cem/evcc"
-	"github.com/enbility/eebus-go/usecases/cem/evcem"
-	"github.com/enbility/eebus-go/usecases/cem/evsecc"
-	"github.com/enbility/eebus-go/usecases/cem/evsoc"
-	"github.com/enbility/eebus-go/usecases/cem/ohpcf"
-	"github.com/enbility/eebus-go/usecases/cem/opev"
-	"github.com/enbility/eebus-go/usecases/cem/oscev"
-	csplc "github.com/enbility/eebus-go/usecases/cs/lpc"
-	cslpp "github.com/enbility/eebus-go/usecases/cs/lpp"
-	eglpc "github.com/enbility/eebus-go/usecases/eg/lpc"
-	eglpp "github.com/enbility/eebus-go/usecases/eg/lpp"
-	"github.com/enbility/eebus-go/usecases/ma/mdt"
-	"github.com/enbility/eebus-go/usecases/ma/mgcp"
-	"github.com/enbility/eebus-go/usecases/ma/mpc"
-	shipapi "github.com/enbility/ship-go/api"
-	"github.com/enbility/ship-go/mdns"
-	shiputil "github.com/enbility/ship-go/util"
-	spineapi "github.com/enbility/spine-go/api"
-	"github.com/enbility/spine-go/model"
-	"github.com/enbility/spine-go/spine"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	service "github.com/evcc-io/eebus-go/service"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcc"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcem"
+	"github.com/evcc-io/eebus-go/usecases/cem/evsecc"
+	"github.com/evcc-io/eebus-go/usecases/cem/ohpcf"
+	"github.com/evcc-io/eebus-go/usecases/cem/opev"
+	"github.com/evcc-io/eebus-go/usecases/cem/oscev"
+	csplc "github.com/evcc-io/eebus-go/usecases/cs/lpc"
+	cslpp "github.com/evcc-io/eebus-go/usecases/cs/lpp"
+	eglpc "github.com/evcc-io/eebus-go/usecases/eg/lpc"
+	eglpp "github.com/evcc-io/eebus-go/usecases/eg/lpp"
+	"github.com/evcc-io/eebus-go/usecases/ma/evsoc"
+	"github.com/evcc-io/eebus-go/usecases/ma/mdt"
+	"github.com/evcc-io/eebus-go/usecases/ma/mgcp"
+	"github.com/evcc-io/eebus-go/usecases/ma/mpc"
 	"github.com/evcc-io/evcc/util"
+	shipapi "github.com/evcc-io/ship-go/api"
+	"github.com/evcc-io/ship-go/mdns"
+	shiputil "github.com/evcc-io/ship-go/util"
+	spineapi "github.com/evcc-io/spine-go/api"
+	"github.com/evcc-io/spine-go/model"
+	"github.com/evcc-io/spine-go/spine"
 )
 
 type Device interface {
@@ -46,7 +46,7 @@ type CustomerEnergyManagement struct {
 	EvseCC ucapi.CemEVSECCInterface
 	EvCC   ucapi.CemEVCCInterface
 	EvCem  ucapi.CemEVCEMInterface
-	EvSoc  ucapi.CemEVSOCInterface
+	EvSoc  ucapi.MaEVSOCInterface
 	OpEV   ucapi.CemOPEVInterface
 	OscEV  ucapi.CemOSCEVInterface
 	OHPCF  ucapi.CemOHPCFInterface
@@ -95,7 +95,19 @@ type EEBus struct {
 	paired    []shipapi.ServiceIdentity // devices paired via SHIP Pairing Service
 	connected map[string]bool           // connection state per ski
 
-	clients map[string][]Device
+	clients  map[string][]Device
+	useCases []useCase
+}
+
+// pairedSki is the clients key of the device paired via the SHIP Pairing Service,
+// whose ski is not known at configuration time but learned during pairing
+const pairedSki = ""
+
+// useCase pairs a registered use case with its support update event, which
+// carries the remote entity a device binds its getters to.
+type useCase struct {
+	eebusapi.UseCaseInterface
+	support eebusapi.EventType
 }
 
 var (
@@ -103,10 +115,23 @@ var (
 	started  func() error // memoized service start; set in NewServer, runs once
 )
 
+// ErrDisabled is returned if the service has been disabled using --disable-eebus
+var ErrDisabled = errors.New("eebus service disabled")
+
+var disabled bool
+
+// Disable prevents using the service, Instance returns ErrDisabled
+func Disable() {
+	disabled = true
+}
+
 // Instance returns the eebus server, starting the service once on first call
 // (OCPP pattern). Returns an error if eebus is unconfigured or start fails.
 func Instance() (*EEBus, error) {
 	if instance == nil {
+		if disabled {
+			return nil, ErrDisabled
+		}
 		return nil, errors.New("eebus not configured")
 	}
 	if err := started(); err != nil {
@@ -193,9 +218,12 @@ func NewServer(other Config) (*EEBus, error) {
 		return nil, err
 	}
 
+	id := deviceIdentity(serial)
+
 	configuration, err := eebusapi.NewConfiguration(
-		BrandName, BrandName, Model, serial,
+		id.vendor, id.brand, id.model, id.serial,
 		[]shipapi.DeviceCategoryType{shipapi.DeviceCategoryTypeEnergyManagementSystem},
+		// EMS: CS LPC states Contractual, not Power, Consumption Nominal Max ([LPC-TS-039] [LPC-TS-040])
 		model.DeviceTypeTypeEnergyManagementSystem,
 		[]model.EntityTypeType{model.EntityTypeTypeCEM},
 		cc.Port, certificate, time.Second*4,
@@ -281,13 +309,14 @@ func NewServer(other Config) (*EEBus, error) {
 	{
 		// CEM entity for connected SMGW
 		// LPC/LPP use a 60s heartbeat timeout, but some EVSE devices have then issues when not set to 4s right now even though they should not connect to this one anyway
+		// spine-go sends the CS heartbeat every 4s-2s, within 60s ([LPC-TS-007] [LPP-TS-007])
 		localEntity := spine.NewEntityLocal(localDevice, model.EntityTypeTypeCEM, []model.AddressEntityType{2}, time.Second*4)
 		localDevice.AddEntity(localEntity)
 
 		// controllable system
 		c.cs = ControllableSystem{
-			CsLPCInterface: csplc.NewLPC(localEntity, c.ucCallback),
-			CsLPPInterface: cslpp.NewLPP(localEntity, c.ucCallback),
+			CsLPCInterface: csplc.NewLPC(localEntity, c.ucCallback, true),
+			CsLPPInterface: cslpp.NewLPP(localEntity, c.ucCallback, true),
 		}
 	}
 
@@ -305,16 +334,25 @@ func NewServer(other Config) (*EEBus, error) {
 	}
 
 	// register use cases
-	for _, uc := range []eebusapi.UseCaseInterface{
-		c.cem.EvseCC, c.cem.EvCC,
-		c.cem.EvCem, c.cem.OpEV,
-		c.cem.OscEV, c.cem.EvSoc,
-		c.cem.OHPCF,
-		c.cs.CsLPCInterface, c.cs.CsLPPInterface,
-		c.ma.MaMGCPInterface, c.ma.MaMPCInterface, c.ma.MaMDTInterface,
-		c.eg.EgLPCInterface, c.eg.EgLPPInterface,
-	} {
-		c.service.AddUseCase(uc)
+	c.useCases = []useCase{
+		{c.cem.EvseCC, evsecc.UseCaseSupportUpdate},
+		{c.cem.EvCC, evcc.UseCaseSupportUpdate},
+		{c.cem.EvCem, evcem.UseCaseSupportUpdate},
+		{c.cem.OpEV, opev.UseCaseSupportUpdate},
+		{c.cem.OscEV, oscev.UseCaseSupportUpdate},
+		{c.cem.EvSoc, evsoc.UseCaseSupportUpdate},
+		{c.cem.OHPCF, ohpcf.UseCaseSupportUpdate},
+		{c.cs.CsLPCInterface, csplc.UseCaseSupportUpdate},
+		{c.cs.CsLPPInterface, cslpp.UseCaseSupportUpdate},
+		{c.ma.MaMGCPInterface, mgcp.UseCaseSupportUpdate},
+		{c.ma.MaMPCInterface, mpc.UseCaseSupportUpdate},
+		{c.ma.MaMDTInterface, mdt.UseCaseSupportUpdate},
+		{c.eg.EgLPCInterface, eglpc.UseCaseSupportUpdate},
+		{c.eg.EgLPPInterface, eglpp.UseCaseSupportUpdate},
+	}
+
+	for _, uc := range c.useCases {
+		c.service.AddUseCase(uc.UseCaseInterface)
 	}
 
 	// re-establish trust for devices paired via the SHIP Pairing Service
@@ -365,7 +403,7 @@ func (c *EEBus) Pairings() []PairingInfo {
 	}
 
 	for ski := range c.clients {
-		if ski == "" || c.pairedIndex(shipapi.NewServiceIdentity(ski, "", "")) >= 0 {
+		if ski == pairedSki || c.isPaired(ski) {
 			continue
 		}
 		res = append(res, PairingInfo{
@@ -420,6 +458,13 @@ func (c *EEBus) pairedIndex(identity shipapi.ServiceIdentity) int {
 	})
 }
 
+// isPaired reports whether ski was paired via the SHIP Pairing Service (mux must be held)
+func (c *EEBus) isPaired(ski string) bool {
+	return ski != pairedSki && slices.ContainsFunc(c.paired, func(i shipapi.ServiceIdentity) bool {
+		return i.SKI == ski
+	})
+}
+
 // upsertPairing adds or updates a pairing and persists it (mux must be held)
 func (c *EEBus) upsertPairing(identity shipapi.ServiceIdentity) {
 	if idx := c.pairedIndex(identity); idx >= 0 {
@@ -436,11 +481,38 @@ func (c *EEBus) upsertPairing(identity shipapi.ServiceIdentity) {
 // clientsFor returns the devices registered for ski, including devices registered
 // without ski when ski is a SHIP-paired device (mux must be held)
 func (c *EEBus) clientsFor(ski string) []Device {
-	res := c.clients[ski]
-	if ski != "" && slices.ContainsFunc(c.paired, func(i shipapi.ServiceIdentity) bool { return i.SKI == ski }) {
-		res = append(slices.Clone(res), c.clients[""]...)
+	if c.isPaired(ski) {
+		return slices.Concat(c.clients[ski], c.clients[pairedSki])
 	}
-	return res
+	return c.clients[ski]
+}
+
+// HasDevices reports whether any configured device uses the given ski
+func (c *EEBus) HasDevices(ski string) bool {
+	c.mux.Lock()
+	defer c.mux.Unlock()
+	return len(c.clientsFor(ski)) > 0
+}
+
+// HasUseCases reports whether the remote with given ski announced any use case.
+// An empty ski refers to the device paired via the SHIP Pairing Service.
+func (c *EEBus) HasUseCases(ski string) bool {
+	ski = shiputil.NormalizeSKI(ski)
+
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
+	for _, remote := range c.service.LocalDevice().RemoteDevices() {
+		rs := remote.Ski()
+		if rs != ski && (ski != pairedSki || !c.isPaired(rs)) {
+			continue
+		}
+		if len(remote.UseCases()) > 0 {
+			return true
+		}
+	}
+
+	return false
 }
 
 // RegisterDevice subscribes a device to the remote service with given ski.
@@ -454,7 +526,7 @@ func (c *EEBus) RegisterDevice(ski, ip string, device Device) error {
 	}
 
 	// trust for the paired device is established by pairing, not by configuration
-	if ski != "" {
+	if ski != pairedSki {
 		identity := shipapi.NewServiceIdentity(ski, "", "")
 		if len(ip) > 0 {
 			identity.IPv4 = ip
@@ -468,41 +540,60 @@ func (c *EEBus) RegisterDevice(ski, ip string, device Device) error {
 
 	// the remote service may already be connected
 	connected := c.connected[ski]
-	if ski == "" {
+	if ski == pairedSki {
 		connected = slices.ContainsFunc(c.paired, func(i shipapi.ServiceIdentity) bool {
 			return i.SKI != "" && c.connected[i.SKI]
 		})
 	}
 	if connected {
 		device.Connect(true)
+		c.replayUseCases(ski, device)
 	}
 
 	return nil
 }
 
-func (c *EEBus) UnregisterDevice(ski string, device Device) {
-	ski = shiputil.NormalizeSKI(ski)
-	c.log.TRACE.Printf("unregistering ski: %s", ski)
-
-	c.mux.Lock()
-	if idx := slices.Index(c.clients[ski], device); idx != -1 {
-		c.clients[ski] = slices.Delete(c.clients[ski], idx, idx+1)
-
-		if len(c.clients[ski]) == 0 {
-			delete(c.clients, ski)
-
-			// Tear down the SHIP session after releasing the mutex: ship-go's CloseConnection
-			// on a non-Complete state synchronously invokes HandleConnectionClosed,
-			// which calls back into evcc's connect(ski, false) — and that needs to
-			// acquire c.mux. Holding c.mux across this cross-layer call would
-			// deadlock the same goroutine on its own non-reentrant mutex. See #28942.
-			// The paired device (empty ski) stays trusted until unpaired.
-			if ski != "" {
-				defer c.service.UnregisterRemoteService(shipapi.NewServiceIdentity(ski, "", ""))
-			}
+// replayUseCases re-states the use case support of an already connected remote to
+// a device registering after discovery has finished. eebus-go emits
+// UseCaseSupportUpdate only on notification, so a second device for the same ski
+// - the config UI device test while the device is running - would otherwise never
+// learn its remote entity and report "not connected" (mux must be held).
+func (c *EEBus) replayUseCases(ski string, device Device) {
+	match := func(remote string) bool { return remote == ski }
+	if ski == pairedSki {
+		// the paired device registers without ski, see clientsFor
+		match = func(remote string) bool {
+			return c.connected[remote] && c.isPaired(remote)
 		}
 	}
-	c.mux.Unlock()
+
+	for _, uc := range c.useCases {
+		for _, res := range uc.RemoteEntitiesScenarios() {
+			remote := res.Entity.Device()
+			if remote == nil || !match(remote.Ski()) {
+				continue
+			}
+
+			device.UseCaseEvent(remote, res.Entity, uc.support)
+		}
+	}
+}
+
+// ReleaseDevice removes the device but keeps the ski trusted until restart or unpairing,
+// so a failed setup or config UI device test does not break the remote's pairing
+func (c *EEBus) ReleaseDevice(ski string, device Device) {
+	ski = shiputil.NormalizeSKI(ski)
+	c.log.TRACE.Printf("releasing ski: %s", ski)
+
+	c.mux.Lock()
+	defer c.mux.Unlock()
+
+	if idx := slices.Index(c.clients[ski], device); idx >= 0 {
+		c.clients[ski] = slices.Delete(c.clients[ski], idx, idx+1)
+	}
+	if len(c.clients[ski]) == 0 {
+		delete(c.clients, ski)
+	}
 }
 
 func (c *EEBus) CustomerEnergyManagement() *CustomerEnergyManagement {
@@ -536,7 +627,7 @@ func (c *EEBus) ucCallback(ski string, device spineapi.DeviceRemoteInterface, en
 	c.mux.Lock()
 	defer c.mux.Unlock()
 
-	c.log.DEBUG.Printf("ski %s event %s", ski, event)
+	c.log.DEBUG.Printf("Evnt: %s %s", ski, event)
 
 	for _, client := range c.clientsFor(ski) {
 		client.UseCaseEvent(device, entity, event)
@@ -630,7 +721,8 @@ func (c *EEBus) ServiceAutoTrusted(service eebusapi.ServiceInterface, identity s
 	// registered without ski; wake them now that the device is paired
 	var clients []Device
 	if c.connected[identity.SKI] {
-		clients = c.clientsFor(identity.SKI)
+		// clone, the result may alias c.clients but is used after unlocking
+		clients = slices.Clone(c.clientsFor(identity.SKI))
 	}
 	c.mux.Unlock()
 
@@ -668,8 +760,13 @@ func (c *EEBus) Tracef(format string, args ...any) {
 	c.log.TRACE.Printf(format, args...)
 }
 
+// relevant selects the ship-go debug lines worth surfacing: connection lifecycle,
+// handshake and transport failures, mdns discovery and pairing
+var relevant = []string{"connect", " event ", "handshake", "unsupported", "error", "mdns: new", "mdns: update", "mdns: remove", "interface", "pairing", "announcement"}
+
 func isRelevant(s string) bool {
-	return strings.Contains(s, "connect") || strings.Contains(s, " event ")
+	s = strings.ToLower(s)
+	return slices.ContainsFunc(relevant, func(k string) bool { return strings.Contains(s, k) })
 }
 
 func (c *EEBus) Debug(args ...any) {

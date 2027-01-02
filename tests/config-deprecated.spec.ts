@@ -4,7 +4,7 @@ import { expectModalVisible, expectModalHidden } from "./utils";
 
 test.use({ baseURL: baseUrl() });
 
-const flags = ["--disable-auth", "--template-type", "meter", "--template"];
+const flags = ["--disable-auth", "--disable-onboarding", "--template-type", "meter", "--template"];
 const templateFlags = [...flags, "tests/config-deprecated-false.tpl.yaml"];
 const deprecatedFlags = [...flags, "tests/config-deprecated-true.tpl.yaml"];
 
@@ -40,6 +40,7 @@ test.describe("deprecated template", async () => {
     await expectModalVisible(meterModal);
     await expect(meterModal.getByLabel("Manufacturer")).toHaveValue("Old Meter");
     await expect(meterModal.getByLabel("Power")).toHaveValue("5000");
+    await expect(meterModal.getByRole("alert")).toContainText("This integration is outdated");
     await meterModal.getByRole("button", { name: "Save" }).click();
     await expectModalHidden(meterModal);
 

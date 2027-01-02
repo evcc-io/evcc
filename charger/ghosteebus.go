@@ -7,14 +7,13 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/enbility/spine-go/model"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/charger/ghostone"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/transport"
-	"golang.org/x/oauth2"
+	"github.com/evcc-io/spine-go/model"
 )
 
 // GhostEEBus charger implementation combining EEBus protocol for EV communication
@@ -53,7 +52,7 @@ func NewGhostEEBusFromConfig(ctx context.Context, other map[string]any) (api.Cha
 
 // NewGhostEEBus creates a GhostEEBus charger combining EEBus with Ghost REST API
 func NewGhostEEBus(ctx context.Context, ski, ip, user, password string, hasMeter, hasChargedEnergy bool) (api.Charger, error) {
-	eb, err := newEEBus(ctx, ski, ip)
+	eb, err := newEEBus(ctx, ski, ip, false)
 	if err != nil {
 		return nil, err
 	}
@@ -70,15 +69,12 @@ func NewGhostEEBus(ctx context.Context, ski, ip, user, password string, hasMeter
 
 	// REST API features require IP and credentials
 	if ip != "" && user != "" && password != "" {
-		ts, err := ghostone.TokenSource(ctx, log, wb.uri, user, password)
+		tr, err := ghostone.Transport(ctx, log, wb.uri, user, password, transport.Insecure())
 		if err != nil {
 			return nil, err
 		}
 
-		wb.Client.Transport = &oauth2.Transport{
-			Source: ts,
-			Base:   transport.Insecure(),
-		}
+		wb.Client.Transport = tr
 
 		// warn if PV optimization is active
 		var pvMode ghostone.PvOptimizationMode
@@ -118,9 +114,11 @@ func (wb *GhostEEBus) Identify() ([]string, error) {
 	var res []string
 
 	if wb.hasRFID {
-		if ids, err := wb.identify(); err == nil {
-			res = append(res, ids...)
+		ids, err := wb.identify()
+		if err != nil {
+			return nil, fmt.Errorf("rfid: %w", err)
 		}
+		res = ids
 	}
 
 	ids, err := wb.EEBus.Identify()

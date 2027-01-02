@@ -29,6 +29,9 @@ func setupMetrics(cmd *cobra.Command) {
 	if err := configureDatabase(conf.Database); err != nil {
 		log.FATAL.Fatal(err)
 	}
+
+	// days are local
+	configureTimezone()
 }
 
 // metricsGroupRank returns the canonical sort position of a metric group.

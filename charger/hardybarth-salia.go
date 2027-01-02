@@ -49,7 +49,12 @@ type Salia struct {
 	current int64
 	fw      int // 2 if fw 2.0 3 if fw >= 2.3.64 (oldest firmware we seen with the new behavior)
 	apiG    util.Cacheable[salia.Api]
+
+	phaseAbs bool // absolute setphase values and contactor readback, see saliaPhaseAbsFw
 }
+
+// oldest firmware verified with absolute setphase values, older firmware keeps toggling
+var saliaPhaseAbsFw = version.Must(version.NewSemver("2.5.1"))
 
 func init() {
 	registry.AddCtx("hardybarth-salia", NewSaliaFromConfig)
@@ -121,6 +126,8 @@ func NewSalia(ctx context.Context, uri, user, password string, cache time.Durati
 		wb.fw = 3
 	}
 
+	wb.phaseAbs = v.GreaterThanOrEqual(saliaPhaseAbsFw)
+
 	if res.Secc.Port0.Salia.ChargeMode != echarge.ModeManual {
 		if err = wb.post(salia.ChargeMode, echarge.ModeManual); err == nil {
 			res, err = wb.apiG.Get()
@@ -154,21 +161,15 @@ func NewSalia(ctx context.Context, uri, user, password string, cache time.Durati
 }
 
 func (wb *Salia) heartbeat(ctx context.Context) {
-	bo := backoff.NewExponentialBackOff(
+	bo := backoff.WithContext(backoff.NewExponentialBackOff(
 		backoff.WithInitialInterval(5*time.Second),
 		backoff.WithMaxInterval(time.Minute),
-		backoff.WithMaxElapsedTime(0))
+		backoff.WithMaxElapsedTime(0)), ctx)
 
-	for tick := time.Tick(30 * time.Second); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, 30*time.Second) {
 		if err := backoff.Retry(func() error {
 			return wb.post(salia.HeartBeat, "alive")
-		}, bo); err != nil {
+		}, bo); err != nil && ctx.Err() == nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}
 	}
@@ -293,22 +294,82 @@ func (wb *Salia) getPhases() (int, error) {
 		return 0, err
 	}
 
-	if res.Secc.Port0.Salia.PhaseSwitching.Actual == 0 {
+	return wb.phasesOf(res)
+}
+
+func (wb *Salia) phasesOf(res salia.Api) (int, error) {
+	ps := res.Secc.Port0.Salia.PhaseSwitching
+	if ps.Actual == 0 {
 		return 0, api.ErrNotAvailable
 	}
 
-	return res.Secc.Port0.Salia.PhaseSwitching.Actual, nil
+	if !wb.phaseAbs {
+		return ps.Actual, nil
+	}
+
+	if ps.Status == salia.PhaseSwitchingProgress {
+		return 0, api.ErrNotAvailable
+	}
+
+	// phase_switching.actual may lag behind the contactors. While they are open,
+	// report the stored request the charger is expected to use on charging start.
+	ph := res.Secc.Port0.Ci.Evse.Phase
+	for _, s := range []string{ph.Actual, ps.SetPhase, ph.Target} {
+		if p := saliaPhases(s); p > 0 {
+			return p, nil
+		}
+	}
+
+	return ps.Actual, nil
+}
+
+// saliaPhases returns 1 or 3, or 0 for anything else
+func saliaPhases(s string) int {
+	if p, err := strconv.Atoi(s); err == nil && (p == 1 || p == 3) {
+		return p
+	}
+	return 0
 }
 
 func (wb *Salia) phases1p3p(phases int) error {
-	p, err := wb.getPhases()
+	if !wb.phaseAbs {
+		p, err := wb.getPhases()
+		if err != nil {
+			return err
+		}
+		if p == phases {
+			return nil
+		}
+		return wb.post(salia.SetPhase, "toggle")
+	}
+
+	res, err := wb.apiG.Get()
 	if err != nil {
 		return err
 	}
-	if p == phases {
+
+	if res.Secc.Port0.Salia.PhaseSwitching.Status == salia.PhaseSwitchingProgress {
+		return api.ErrNotAvailable
+	}
+
+	p, err := wb.phasesOf(res)
+	if err != nil {
+		return err
+	}
+
+	want := strconv.Itoa(phases)
+
+	// a stale stored request would be picked up on the next charging start
+	if p == phases && res.Secc.Port0.Salia.PhaseSwitching.SetPhase == want {
 		return nil
 	}
-	return wb.post(salia.SetPhase, "toggle")
+
+	if res.Secc.Port0.Ci.Charge.Cp.Status != "C" {
+		wb.log.DEBUG.Printf("%dp requested while not charging, stored until charging starts", phases)
+	}
+
+	// absolute value: safe to repeat if the charger ignored a previous request
+	return wb.post(salia.SetPhase, want)
 }
 
 var _ api.Diagnosis = (*Salia)(nil)

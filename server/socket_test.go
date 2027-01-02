@@ -21,7 +21,7 @@ func TestEncode(t *testing.T) {
 		{float64(1.23456), "1.235"},
 		{"1.2345", "\"1.2345\""},
 		{time.Hour, "3600"},
-		{"minpv", "\"minpv\""},
+		{"smart", "\"smart\""},
 		{time.Time{}, "null"},
 		{now, `"` + now.Format(time.RFC3339) + `"`},
 	}
@@ -48,4 +48,15 @@ func TestEncodeSlice(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, tc.out, out)
 	}
+}
+
+type pairs []int
+
+func (p pairs) MarshalJSON() ([]byte, error) {
+	return []byte(`[[1,2]]`), nil
+}
+
+func TestSocketEncodeSliceMarshaler(t *testing.T) {
+	assert.Equal(t, `[1,2]`, socketEncode("key", []int{1, 2}))
+	assert.Equal(t, `[[1,2]]`, socketEncode("key", pairs{1, 2}))
 }

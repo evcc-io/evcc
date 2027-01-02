@@ -10,16 +10,23 @@ import (
 func init() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /single", getSingle)
+	mux.HandleFunc("GET /negative", getNegative)
 	mux.HandleFunc("GET /country", getCountry)
 	mux.HandleFunc("GET /{country}/city", getCity)
 	mux.HandleFunc("GET /modbus", getModbus)
 	mux.HandleFunc("GET /insecure", getInsecure)
+	mux.HandleFunc("GET /options", getOptions)
+	mux.HandleFunc("GET /echo", getEcho)
 
 	service.Register("demo", mux)
 }
 
 func getSingle(w http.ResponseWriter, req *http.Request) {
 	json.NewEncoder(w).Encode([]string{"demo-value"})
+}
+
+func getNegative(w http.ResponseWriter, req *http.Request) {
+	json.NewEncoder(w).Encode([]string{"-1"})
 }
 
 func getCountry(w http.ResponseWriter, req *http.Request) {
@@ -40,8 +47,22 @@ func getCity(w http.ResponseWriter, req *http.Request) {
 	json.NewEncoder(w).Encode(cities)
 }
 
+func getOptions(w http.ResponseWriter, req *http.Request) {
+	json.NewEncoder(w).Encode([]service.Option{
+		{Value: "192.0.2.10", Label: "alpha", Hint: "Vendor A", Match: true, Used: true},
+		{Value: "192.0.2.20", Label: "beta", Hint: "Vendor B"},
+		{Value: "192.0.2.30", Label: "gamma", Hint: "Vendor C", Match: true},
+		{Value: "192.0.2.40", Label: "delta", Used: true},
+		{Value: "192.0.2.50"},
+	})
+}
+
 func getInsecure(w http.ResponseWriter, req *http.Request) {
 	json.NewEncoder(w).Encode([]string{"insecure=" + req.URL.Query().Get("insecure")})
+}
+
+func getEcho(w http.ResponseWriter, req *http.Request) {
+	json.NewEncoder(w).Encode([]string{req.URL.RawQuery})
 }
 
 func getModbus(w http.ResponseWriter, req *http.Request) {

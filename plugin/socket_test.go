@@ -39,7 +39,7 @@ func TestSockePlugin(t *testing.T) {
 	srv.Start()
 
 	addr := "ws://" + srv.Listener.Addr().String()
-	p, err := NewSocketPluginFromConfig(map[string]any{
+	p, err := NewSocketPluginFromConfig(t.Context(), map[string]any{
 		"uri": addr,
 		"jq":  `.data | select(.uuid=="bar") .tuples[0][1]`,
 	})
@@ -53,4 +53,34 @@ func TestSockePlugin(t *testing.T) {
 	i, err := g()
 	require.NoError(t, err)
 	require.Equal(t, int64(1), i)
+}
+
+func TestSocketPluginStopsWithContext(t *testing.T) {
+	closed := make(chan struct{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+
+		cancel()
+		_, _, _ = c.Read(context.Background())
+		close(closed) // panics on reconnect
+	}))
+	t.Cleanup(srv.Close)
+
+	_, err := NewSocketPluginFromConfig(ctx, map[string]any{
+		"uri":     "ws://" + srv.Listener.Addr().String(),
+		"timeout": time.Minute,
+	})
+	require.ErrorIs(t, err, context.Canceled)
+
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("connection still open")
+	}
 }

@@ -1,4 +1,5 @@
 template: ocpp-huawei
+deprecated: true
 products:
   - brand: Huawei
     description:
@@ -9,6 +10,7 @@ products:
 capabilities: ["dim"]
 requirements:
   evcc: ["sponsorship", "skiptest"]
+protocols: [ocpp]
 params:
   - preset: ocpp
 render: |

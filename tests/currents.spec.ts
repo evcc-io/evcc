@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 test.describe("currents", async () => {
   test("change min and max current", async ({ page }) => {
     // Open loadpoint settings modal
-    await page.getByTestId("loadpoint-settings-button").nth(1).click();
+    await page.getByRole("button", { name: "Settings" }).click();
     const modal = page.getByTestId("loadpoint-settings-modal");
     await expectModalVisible(modal);
 

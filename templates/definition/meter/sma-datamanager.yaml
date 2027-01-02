@@ -8,6 +8,10 @@ requirements:
   description:
     de: In der Weboberfläche des SMA Data Manager muss im Bereich "Externe Kommunikation" der Schalter "Modbus Server aktivieren" eingeschaltet sein.
     en: In the web interface of the SMA Data Manager you need to activate "Modbus Server activated" in the section "External communication".
+discovery:
+  hostname: ["sma*"]
+  mac: ["0015BB", "0040AD"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["grid", "pv", "battery"]
@@ -15,6 +19,13 @@ params:
     choice: ["tcpip"]
     id: 2
   - preset: battery-params
+  - name: maxacpower
+    default:
+      source: modbus
+      register:
+        address: 30233 # Summierte Wechselrichteranschlussleistung, W
+        type: holding
+        decode: uint32nan
 render: |
   type: custom
   {{- if eq .usage "pv" }}
@@ -33,6 +44,7 @@ render: |
       type: holding
       decode: uint64nan
     scale: 0.001
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "grid" }}
   power:

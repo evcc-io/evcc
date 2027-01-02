@@ -8,6 +8,7 @@ requirements:
   description:
     en: For demonstration purposes. Charger with a fixed set of values.
     de: Zu Demonstrationszwecken. Wallbox mit festen Werten.
+protocols: []
 params:
   - name: status
     description:
@@ -37,11 +38,6 @@ params:
     help:
     advanced: true
   - name: phases1p3p
-    description:
-      de: Phasenumschaltung
-      en: Phase switching
-    type: bool
-    default: false
     advanced: true
 
 render: |
@@ -62,7 +58,7 @@ render: |
   power:
     source: const
     value: {{ .power }}
-  {{ if eq .phases1p3p "true" }}
+  {{ if .phases1p3p }}
   phases1p3p:
     source: js
     script: |

@@ -4,7 +4,7 @@ products:
     description:
       de: Plenticore Hybrid
       en: Plenticore Hybrid
-capabilities: ["battery-control", "curtail"]
+capabilities: ["battery-control"]
 covers: ["kostal-plenticore-hw0200", "kostal-plenticore"]
 caveats:
   - description:
@@ -19,6 +19,10 @@ requirements:
       Anwendbar für verschiedene Wechselrichter Generationen (G1/G2/G3). Für die aktive Batteriesteuerung muss die Funktion externe Batteriesteuerung über Modbus mit dem Handwerkerzugang aktiviert sein.
     en: |
       Compatible with various inverter generations (G1/G2/G3). For active battery control, the feature external battery control via Modbus must be activated using installer access.
+discovery:
+  hostname: ["plenticore*", "scb"]
+  mac: ["1897F1", "240BB1"]
+protocols: [modbus]
 params:
   - name: usage
     choice: ["pv", "battery"]
@@ -35,18 +39,31 @@ params:
     default: little
     advanced: true
   - name: maxacpower
-    deprecated: true # read from nameplate
+    default:
+      source: modbus
+      register:
+        address: 531 # Inverter max power (W)
+        type: holding
+        decode: uint16
   - preset: battery-params
   - name: capacity
-    service: modbus/read?address=1068&type=holding&encoding=float32s&scale=0.001&{modbus}
+    default:
+      source: modbus
+      register:
+        address: 1068 # Battery gross capacity (Wh)
+        type: holding
+        decode: float32{{ if ne .endianness "big" }}s{{ end }}
+      scale: 0.001 # Wh to kWh
+    advanced: true
   - name: minsoc
-    service: modbus/read?address=1042&type=holding&encoding=float32s&{modbus}
+    service: modbus/read?address=1042&type=holding&encoding=float32&wordorder={endianness}&{modbus}
   - name: maxsoc
-    service: modbus/read?address=1044&type=holding&encoding=float32s&{modbus}
-  - name: maxchargepower
-    service: modbus/read?address=1038&type=holding&encoding=float32s&resulttype=int&{modbus}
-  - name: maxdischargepower
-    service: modbus/read?address=1040&type=holding&encoding=float32s&resulttype=int&{modbus}
+    service: modbus/read?address=1044&type=holding&encoding=float32&wordorder={endianness}&{modbus}
+  - name: maxchargepower+set
+    service: modbus/read?address=1038&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
+  - name: maxdischargepower+set
+    service: modbus/read?address=1040&type=holding&encoding=float32&wordorder={endianness}&resulttype=int&{modbus}
+  - name: gridchargepower+set
   - name: maxchargerate
     deprecated: true
   - name: watchdog
@@ -60,12 +77,15 @@ render: |
     - source: sunspec
       {{- include "modbus" . | indent 4 }}
       value: 160:1:DCW # string 1
+      nan: true
     - source: sunspec
       {{- include "modbus" . | indent 4 }}
       value: 160:2:DCW # string 2
+      nan: true
     - source: sunspec
       {{- include "modbus" . | indent 4 }}
       value: 160:3:DCW # string 3
+      nan: true
   energy:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -74,36 +94,7 @@ render: |
       type: holding
       encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
     scale: 0.001 # Wh -> kWh
-  {{- include "sunspec-maxacpower" . }}
-  # feed-in curtailment via active power limit (SunSpec model 123, WMaxLimPct @ 40217).
-  # written as a single register (fn 06); the Plenticore rejects write multiple (fn 16) here.
-  # WMaxLim_Ena (register 40221) is enabled by default and left to the inverter
-  # sets the limit percent (100 % = uncurtailed), if set it takes priority over battery control.
-  curtail: # limit feed-in to the given percent of nominal (WMaxLimPct)
-    source: sunspec
-    {{- include "modbus" . | indent 2 }}
-    value: 123:WMaxLimPct
-  curtailed: # the limit percentage only applies while the limit is enabled
-    source: go
-    in:
-    - name: ena
-      type: bool
-      config:
-        source: sunspec
-        {{- include "modbus" . | indent 6 }}
-        value: 123:WMaxLim_Ena
-    - name: limit
-      type: float
-      config:
-        source: sunspec
-        {{- include "modbus" . | indent 6 }}
-        value: 123:WMaxLimPct
-    script: |
-      percent := 100
-      if ena {
-        percent = int(limit)
-      }
-      percent
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
   type: custom
@@ -125,16 +116,9 @@ render: |
       switch:
       - case: 1 # normal
         set:
-          source: const
-          value: 0 # W (set once to reset from forced charge)
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 1034 # Battery charge power (DC) setpoint, absolute [W]
-              type: writemultiple
-              encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
-      - case: 2 # hold
+          source: sleep
+          duration: 0s # no-op
+      - case: 2 # holddischarge
         set:
           source: const
           value: 0 # W
@@ -145,11 +129,11 @@ render: |
               address: 1040 # Battery max. discharge power limit, absolute [W]
               type: writemultiple
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
+      {{- if include "gridchargepower-setpoint" . }}
       - case: 3 # charge
         set:
-          {{- if .maxchargepower }}
           source: const
-          value: -{{ .maxchargepower }} # W
+          value: -{{ include "gridchargepower-setpoint" . }} # W
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -157,10 +141,7 @@ render: |
               address: 1034 # Battery charge power (DC) setpoint, absolute [W]
               type: writemultiple
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
-          {{- else }}
-          source: error
-          error: ErrNotAvailable
-          {{- end }}
+      {{- end }}
       - case: 4 # holdcharge
         set:
           source: const
@@ -172,8 +153,21 @@ render: |
               address: 1038 # Battery max. charge power limit, absolute [W]
               type: writemultiple
               encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
-      default:
-        source: error
-        error: ErrNotAvailable
-  {{- include "battery-params" . }}
+      {{- if .maxdischargepower }}
+      - case: 5 # discharge (forced feed-in arbitrage)
+        set:
+          source: const
+          value: {{ .maxdischargepower }} # W
+          set:
+            source: modbus
+            {{- include "modbus" . | indent 10 }}
+            register:
+              address: 1034 # Battery charge power (DC) setpoint, absolute [W]
+              type: writemultiple
+              encoding: {{ if (eq .endianness "big") }}float32{{ else }}float32s{{ end }}
+      {{- end }}
+  capacity: {{ .capacity:default }}
+  {{- include "battery-minmaxsoc" . }}
+  {{- include "battery-power" . }}
+  gridchargepower: {{ .gridchargepower }} # W
   {{- end }}

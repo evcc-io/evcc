@@ -1,4 +1,5 @@
 import type { Rate, Slot } from "../types/evcc";
+import { SLOT_MS, startOfSlot } from "./time";
 
 export function calculateCostRange(slots: Slot[]): {
   min: number | undefined;
@@ -33,18 +34,15 @@ export function generateRateSlots(
     return [];
   }
 
-  const quarterHour = 15 * 60 * 1000;
-  const base = new Date();
-  base.setSeconds(0, 0);
-  base.setMinutes(base.getMinutes() - (base.getMinutes() % 15));
+  const base = startOfSlot(new Date());
 
   // Create slots for the duration of the rates
   const lastRate = rates[rates.length - 1]!;
-  const duration = Math.ceil((lastRate.end.getTime() - base.getTime()) / quarterHour);
+  const duration = Math.ceil((lastRate.end.getTime() - base.getTime()) / SLOT_MS);
 
   return Array.from({ length: Math.min(duration, 96 * 4) }, (_, i) => {
-    const start = new Date(base.getTime() + quarterHour * i);
-    const end = new Date(start.getTime() + quarterHour);
+    const start = new Date(base.getTime() + SLOT_MS * i);
+    const end = new Date(start.getTime() + SLOT_MS);
     const value = findRateInRange(start, end, rates)?.value;
 
     const charging = isCharging ? isCharging(value, start, end) : false;

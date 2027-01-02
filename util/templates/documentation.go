@@ -64,10 +64,10 @@ func (t *Template) RenderDocumentation(product Product, lang string) ([]byte, er
 
 	var hasAdvancedParams bool
 
-	// remove usage and deprecated from params and check if there are advanced params
+	// remove usage, deprecated and readonly from params and check if there are advanced params
 	var filteredParams []Param
 	for _, param := range t.Params {
-		if param.IsDeprecated() || param.Name == ParamUsage {
+		if param.IsDeprecated() || param.Readonly || param.Name == ParamUsage {
 			continue
 		}
 
@@ -91,7 +91,7 @@ func (t *Template) RenderDocumentation(product Product, lang string) ([]byte, er
 
 	type caveatDoc struct{ Description, Link string }
 	var caveats []caveatDoc
-	for _, c := range t.Caveats {
+	for _, c := range product.Caveats {
 		caveats = append(caveats, caveatDoc{c.Description.String(lang), c.Link})
 	}
 
@@ -101,7 +101,10 @@ func (t *Template) RenderDocumentation(product Product, lang string) ([]byte, er
 		"ProductBrand":           product.Brand,
 		"ProductDescription":     product.Description.String(lang),
 		"ProductGroup":           t.GroupTitle(lang),
+		"Link":                   product.Link,
 		"Capabilities":           product.Capabilities,
+		"Protocols":              t.Protocols,
+		"Cloud":                  t.Cloud,
 		"Countries":              t.Countries,
 		"Requirements":           t.Requirements.EVCC,
 		"RequirementDescription": t.Requirements.Description.String(lang),

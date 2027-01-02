@@ -11,6 +11,9 @@ import {
 	tooltipStyle,
 	tooltipTable,
 	type TooltipRow,
+	hoverDot,
+	lineDefaults,
+	hatchPattern,
 } from "../Forecast/echarts";
 import colors, { dimColor, setAlpha, batteryColor } from "@/colors";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
@@ -20,27 +23,10 @@ import type { SocPoint, BatterySeries } from "./types";
 
 type Point = [number, number];
 
+// forecast lines, butt caps keep the gaps open
+const DASHED = { type: [4, 4], cap: "butt" as const };
 const GRID = { top: 10, right: 36, bottom: 34, left: 0 };
 const BADGE_GAP = 24; // badge height (12px font + 2x4px padding) plus spacing
-
-// diagonal-stripe fill for forecast areas
-function hatchPattern(color: string) {
-	const size = 8;
-	const dpr = window.devicePixelRatio || 1;
-	const canvas = document.createElement("canvas");
-	canvas.width = canvas.height = size * dpr;
-	const ctx = canvas.getContext("2d")!;
-	ctx.scale(dpr, dpr);
-	ctx.strokeStyle = setAlpha(color, "66") || color;
-	ctx.lineWidth = 1;
-	ctx.beginPath();
-	for (const o of [-size, 0, size]) {
-		ctx.moveTo(o, size);
-		ctx.lineTo(o + size, 0);
-	}
-	ctx.stroke();
-	return { image: canvas, repeat: "repeat" };
-}
 
 export default defineComponent({
 	name: "BatteryHistoryChart",
@@ -101,22 +87,18 @@ export default defineComponent({
 						type: "line",
 						z: 3,
 						data: this.socHistory(b),
-						showSymbol: false,
-						lineStyle: { color: c, width: 3 },
-						itemStyle: { color: c },
+						...hoverDot(c),
+						lineStyle: { color: c, ...lineDefaults },
 						...(this.single ? { areaStyle: { color: dimColor(c) } } : {}),
-						emphasis: { disabled: true },
 					});
 					series.push({
 						id: this.seriesId(b.id, "fc"),
 						type: "line",
 						z: 3,
 						data: this.socForecast(b),
-						showSymbol: false,
-						lineStyle: { color: c, width: 2, type: "dotted" },
-						itemStyle: { color: c },
+						...hoverDot(c, DASHED),
+						lineStyle: { color: c, ...lineDefaults, ...DASHED },
 						...(this.single ? { areaStyle: { color: hatchPattern(c) } } : {}),
-						emphasis: { disabled: true },
 					});
 				});
 			} else {
@@ -129,12 +111,10 @@ export default defineComponent({
 						stack: "e-hist",
 						z: 2 + i,
 						data: this.energyData(b, "hist"),
-						showSymbol: false,
+						...hoverDot(c),
 						smooth: 0.4,
-						lineStyle: { color: c, width: 3 },
-						itemStyle: { color: c },
+						lineStyle: { color: c, ...lineDefaults },
 						areaStyle: { color: setAlpha(c, "60") },
-						emphasis: { disabled: true },
 					});
 					series.push({
 						id: this.seriesId(b.id, "fc"),
@@ -142,12 +122,10 @@ export default defineComponent({
 						stack: "e-fc",
 						z: 2 + i,
 						data: this.energyData(b, "fc"),
-						showSymbol: false,
+						...hoverDot(c, DASHED),
 						smooth: 0.4,
-						lineStyle: { color: c, width: 2, type: "dotted" },
-						itemStyle: { color: c },
+						lineStyle: { color: c, ...lineDefaults, ...DASHED },
 						areaStyle: { color: hatchPattern(c) },
-						emphasis: { disabled: true },
 					});
 				});
 			}
@@ -163,9 +141,10 @@ export default defineComponent({
 					trigger: "axis",
 					axisPointer: {
 						type: "line",
-						lineStyle: { color: colors.muted || "", opacity: 0.4 },
+						snap: true,
+						lineStyle: { color: "transparent" },
 					},
-					...tooltipStyle(colors.text || "", () => this.chart),
+					...tooltipStyle(colors.text || ""),
 					formatter: this.tooltipFormatter,
 				},
 				xAxis: this.xAxes,
@@ -183,18 +162,7 @@ export default defineComponent({
 			};
 		},
 		xAxes(): Record<string, unknown>[] {
-			// narrow 48h window: wider "4 PM" labels need extra spacing
-			const stepHours = is12hFormat() ? 6 : 4;
-			const [hourAxis, dayAxis] = forecastXAxes(
-				this.winStart,
-				this.winEnd,
-				this.hourShort,
-				this.weekdayShort,
-				stepHours
-			);
-			// stronger day divider
-			dayAxis.splitLine.lineStyle = { color: colors.muted || "", type: "solid" };
-			return [hourAxis, dayAxis];
+			return this.xAxesFor(this.winStart, this.winEnd);
 		},
 	},
 	mounted() {
@@ -251,6 +219,11 @@ export default defineComponent({
 			this.chart?.resize();
 			this.updateGraphic();
 		},
+		xAxesFor(start: Date | number, end: Date | number): Record<string, unknown>[] {
+			// narrow 48h window: wider "4 PM" labels need extra spacing
+			const stepHours = is12hFormat() ? 6 : 4;
+			return forecastXAxes(start, end, this.hourShort, this.weekdayShort, stepHours);
+		},
 		cancelSlide() {
 			if (this.slideRaf) cancelAnimationFrame(this.slideRaf);
 			this.slideRaf = undefined;
@@ -266,10 +239,8 @@ export default defineComponent({
 					{
 						...this.chartOption,
 						animation: false,
-						xAxis: [
-							{ min, max },
-							{ min, max },
-						],
+						// labels and day lines are tied to the window, so rebuilt per frame
+						xAxis: this.xAxesFor(Math.round(min), Math.round(max)),
 					},
 					{ replaceMerge: ["series"] }
 				);

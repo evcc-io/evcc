@@ -1,6 +1,7 @@
 package soc
 
 import (
+	"sync"
 	"testing"
 	"time"
 
@@ -59,7 +60,7 @@ func TestSocEstimation(t *testing.T) {
 		{5001, 50.0, 100.0, 10000},
 		{0, 20.0, 20.0, 10000},
 		{1000, 30.0, 30.0, 10000},
-		{1000, 50.0, 50.0, 8500}, // cap virtual capacity minimum to physical capacity
+		{3550, 60.0, 60.0, 8875}, // 85 Wh/% over 30% adds to the 100 Wh/% learned before, which counts as 10%
 	}
 
 	for _, tc := range tc {
@@ -81,6 +82,64 @@ func TestSocEstimation(t *testing.T) {
 	}
 }
 
+type gradientStore struct{ Gradient }
+
+func (s *gradientStore) Get() Gradient { return s.Gradient }
+
+func (s *gradientStore) Set(g Gradient) error {
+	s.Gradient = g
+	return nil
+}
+
+func TestGradientLearning(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(8.5).AnyTimes() // default 100 Wh/%
+
+	store := new(gradientStore)
+	ce := NewEstimator(util.NewLogger("foo"), vehicle).WithStore(store)
+
+	// charges a session with the given gradient from 20% via an anchor at 21%
+	charge := func(perSoc, socDiff float64) {
+		ce.Reset()
+		for _, s := range []struct{ soc, energy float64 }{{20, 0}, {21, perSoc}, {21 + socDiff, perSoc * (1 + socDiff)}} {
+			ce.Soc(&s.soc, s.energy)
+		}
+	}
+
+	// sessions count with their soc increase, the default with 10%
+	charge(120, 40)
+	assert.Equal(t, Gradient{Energy: 1000 + 4800, Soc: 50}, store.Gradient)
+	charge(120, 40)
+	assert.Equal(t, Gradient{Energy: 1000 + 9600, Soc: 90}, store.Gradient)
+
+	// the restored gradient starts the next session
+	ce.Reset()
+	assert.InDelta(t, 10600.0/90*100, ce.VirtualCapacity(), 1e-9)
+
+	// sums stay bounded, so older sessions fade
+	for range 20 {
+		charge(110, 80)
+	}
+	assert.InDelta(t, maxSoc, store.Soc, 1e-9)
+	assert.InDelta(t, 110, store.Energy/store.Soc, 0.01)
+
+	// the running session outweighs the learned gradient, the stored value keeps its full weight
+	charge(130, 20)
+	assert.InDelta(t, 123.33*100, ce.VirtualCapacity(), 1)
+	assert.InDelta(t, 111.82, store.Energy/store.Soc, 0.01)
+
+	// an implausible measurement is not learned
+	before := store.Gradient
+	charge(1000, 40)
+	assert.Equal(t, before, store.Gradient)
+
+	// a learned gradient above the configured capacity is used, not clamped
+	*store = gradientStore{Gradient{Energy: 8000, Soc: 100}} // 80 Wh/%, efficiency 106%
+	ce.Reset()
+	assert.Equal(t, 8000.0, ce.VirtualCapacity())
+}
+
 func TestMissingSoc(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	vehicle := api.NewMockVehicle(ctrl)
@@ -88,13 +147,48 @@ func TestMissingSoc(t *testing.T) {
 
 	ce := NewEstimator(util.NewLogger("foo"), vehicle)
 
+	// missing soc without any prior sample keeps the zero estimate
+	assert.Equal(t, 0.0, ce.Soc(nil, 100))
+
 	soc := 20.0
 	assert.Equal(t, 20.0, ce.Soc(&soc, 0))
 	assert.Equal(t, 21.0, ce.Soc(&soc, 100))
 
-	// missing soc keeps the estimate and must not corrupt the sampled state
-	assert.Equal(t, 21.0, ce.Soc(nil, 200))
+	// missing soc extrapolates from charged energy and must not corrupt the sampled state
+	assert.Equal(t, 22.0, ce.Soc(nil, 200))
 	assert.Equal(t, 22.0, ce.Soc(&soc, 200))
+
+	// energy reset while soc is missing keeps the estimate (monotonic clamp)
+	assert.Equal(t, 22.0, ce.Soc(nil, 50))
+
+	// resample the baseline at a higher energy, then reset the energy below it:
+	// the reset guard must hold the estimate
+	soc = 25.0
+	assert.Equal(t, 25.0, ce.Soc(&soc, 400))
+	assert.Equal(t, 25.0, ce.Soc(nil, 50))
+
+	// extrapolation resumes once the energy passes the sampled baseline again
+	assert.Equal(t, 26.0, ce.Soc(nil, 500))
+}
+
+func TestMissingSocFromZero(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(8.5)
+
+	ce := NewEstimator(util.NewLogger("foo"), vehicle)
+
+	// a fetched soc of exactly 0% must still enable extrapolation
+	soc := 0.0
+	assert.Equal(t, 0.0, ce.Soc(&soc, 0))
+	assert.Equal(t, 1.0, ce.Soc(nil, 100))
+
+	// the first sample seeds the energy baseline: a 0% soc at nonzero session
+	// energy must not jump ahead by the pre-baseline energy
+	vehicle.EXPECT().Capacity().Return(8.5)
+	ce = NewEstimator(util.NewLogger("foo"), vehicle)
+	assert.Equal(t, 0.0, ce.Soc(&soc, 5000))
+	assert.Equal(t, 1.0, ce.Soc(nil, 5100))
 }
 
 func TestImprovedEstimatorRemainingChargeDuration(t *testing.T) {
@@ -130,4 +224,32 @@ func TestImprovedEstimatorRemainingChargeDuration(t *testing.T) {
 
 		assert.Equal(t, tc.duration, ce.RemainingChargeDuration(tc.targetsoc, tc.chargePower))
 	}
+}
+
+func TestEstimatorConcurrentAccess(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(float64(50))
+
+	ce := NewEstimator(util.NewLogger("foo"), vehicle)
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for i := range 100 {
+			soc := float64(20 + i/10)
+			ce.Soc(&soc, float64(i)*100)
+		}
+	})
+	wg.Go(func() {
+		for range 100 {
+			ce.RemainingChargeDuration(80, 11000)
+			ce.RemainingChargeEnergy(80)
+		}
+	})
+	wg.Go(func() {
+		for range 10 {
+			ce.Reset()
+		}
+	})
+	wg.Wait()
 }

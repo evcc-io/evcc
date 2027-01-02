@@ -10,8 +10,7 @@ import (
 	"github.com/evcc-io/evcc/vehicle/aiways"
 )
 
-// https://github.com/davidgiga1993/AiwaysAPI
-// https://github.com/TA2k/ioBroker.vw-connect
+// upstream: https://github.com/TA2k/ioBroker.vw-connect main.js,lib
 
 // Aiways is an api.Vehicle implementation for Aiways cars
 type Aiways struct {

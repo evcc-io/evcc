@@ -9,6 +9,11 @@ import (
 	"github.com/itchyny/gojq"
 )
 
+func init() {
+	// memory budget per query in bytes, applies to all queries including plugins
+	gojq.MaxAlloc = 32 << 20
+}
+
 // Query executes a compiled jq query against given json. It expects a single result only.
 func Query(query *gojq.Query, input []byte) (any, error) {
 	return QueryContext(context.Background(), query, input)
@@ -32,8 +37,7 @@ func QueryContext(ctx context.Context, query *gojq.Query, input []byte) (any, er
 
 	if err, ok := v.(error); ok {
 		// halt/halt_error do not terminate the iterator by themselves
-		var he *gojq.HaltError
-		if errors.As(err, &he) {
+		if _, ok := errors.AsType[*gojq.HaltError](err); ok {
 			return nil, errors.New("jq: query halted")
 		}
 

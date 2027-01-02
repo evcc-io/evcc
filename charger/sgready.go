@@ -26,6 +26,7 @@ import (
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 )
 
 // SgReady charger implementation
@@ -35,6 +36,8 @@ type SgReady struct {
 	mode  int64
 	modeS func(int64) error
 	modeG func() (int64, error)
+
+	dimPower float64 // declared residual consumption power while dimmed
 
 	// optional power setter for devices that support SGReady with power envelope
 	power     int64
@@ -60,6 +63,7 @@ func NewSgReadyFromConfig(ctx context.Context, other map[string]any) (api.Charge
 		SetMode                 plugin.Config
 		GetMode                 *plugin.Config // optional
 		SetMaxPower             *plugin.Config // optional
+		DimPower                float64        // optional
 		measurement.Temperature `mapstructure:",squash"`
 		measurement.Energy      `mapstructure:",squash"`
 	}{
@@ -106,6 +110,7 @@ func NewSgReadyFromConfig(ctx context.Context, other map[string]any) (api.Charge
 	if err != nil {
 		return nil, err
 	}
+	res.dimPower = cc.DimPower
 
 	powerG, energyG, returnG, err := cc.Energy.Configure(ctx)
 	if err != nil {
@@ -188,8 +193,13 @@ func (wb *SgReady) Dimmed() (bool, error) {
 	return mode == Dim, err
 }
 
-// Dimm implements the api.Dimmer interface
-func (wb *SgReady) Dim(dim bool) error {
+// DimPower implements the api.Dimmer interface
+func (wb *SgReady) DimPower() float64 {
+	return wb.dimPower
+}
+
+// Dim implements the api.Dimmer interface. SG Ready cannot enforce a limit, the dim mode reduces consumption device-side.
+func (wb *SgReady) Dim(dim bool, _ float64) error {
 	mode := Normal
 	if dim {
 		mode = Dim
@@ -199,7 +209,7 @@ func (wb *SgReady) Dim(dim bool) error {
 		return err
 	}
 
-	wb.mode = Dim
+	wb.mode = mode
 
 	return nil
 }
@@ -215,9 +225,9 @@ var _ api.ChargerEx = (*SgReady)(nil)
 func (wb *SgReady) MaxCurrentMillis(current float64) error {
 	phases := 1
 	if wb.lp != nil {
-		phases = wb.lp.GetPhases()
+		phases = wb.lp.ActivePhases()
 	}
-	return wb.setMaxPower(int64(230 * current * float64(phases)))
+	return wb.setMaxPower(int64(grid.CurrentToPower(current, phases)))
 }
 
 func (wb *SgReady) setMaxPower(power int64) error {

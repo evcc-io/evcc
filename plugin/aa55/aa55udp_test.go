@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"net"
 	"testing"
+	"time"
 
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
@@ -30,12 +31,13 @@ func TestFloatGetter_DT_Power(t *testing.T) {
 	response := singleRegResponse(t, capGW17kDT, 54, 4, 0x7f)
 	dec, n := decodeFor(t, "int32")
 	p := &AA55UDP{
-		log:    util.NewLogger("test"),
-		conn:   mockConn(t, response),
-		pdu:    buildPDU(0x7F, 0x75AF, 2),
-		decode: dec,
-		length: n,
-		scale:  1.0,
+		log:     util.NewLogger("test"),
+		conn:    mockConn(t, response),
+		pdu:     buildPDU(0x7F, 0x75AF, 2),
+		decode:  dec,
+		length:  n,
+		scale:   1.0,
+		timeout: time.Second,
 	}
 	getter, err := p.FloatGetter()
 	require.NoError(t, err)
@@ -49,12 +51,13 @@ func TestFloatGetter_DT_Energy(t *testing.T) {
 	response := singleRegResponse(t, capGW17kDT, 90, 4, 0x7f)
 	dec, n := decodeFor(t, "uint32")
 	p := &AA55UDP{
-		log:    util.NewLogger("test"),
-		conn:   mockConn(t, response),
-		pdu:    buildPDU(0x7F, 0x75C1, 2),
-		decode: dec,
-		length: n,
-		scale:  0.1,
+		log:     util.NewLogger("test"),
+		conn:    mockConn(t, response),
+		pdu:     buildPDU(0x7F, 0x75C1, 2),
+		decode:  dec,
+		length:  n,
+		scale:   0.1,
+		timeout: time.Second,
 	}
 	getter, err := p.FloatGetter()
 	require.NoError(t, err)
@@ -68,12 +71,13 @@ func TestFloatGetter_ET_PV(t *testing.T) {
 	response := singleRegResponse(t, capGW10kET, 74, 4, 0xf7)
 	dec, n := decodeFor(t, "int32")
 	p := &AA55UDP{
-		log:    util.NewLogger("test"),
-		conn:   mockConn(t, response),
-		pdu:    buildPDU(0xF7, 0x8941, 2),
-		decode: dec,
-		length: n,
-		scale:  1.0,
+		log:     util.NewLogger("test"),
+		conn:    mockConn(t, response),
+		pdu:     buildPDU(0xF7, 0x8941, 2),
+		decode:  dec,
+		length:  n,
+		scale:   1.0,
+		timeout: time.Second,
 	}
 	getter, err := p.FloatGetter()
 	require.NoError(t, err)
@@ -87,12 +91,13 @@ func TestFloatGetter_ET_Battery(t *testing.T) {
 	response := singleRegResponse(t, capGW10kET, 164, 4, 0xf7)
 	dec, n := decodeFor(t, "int32")
 	p := &AA55UDP{
-		log:    util.NewLogger("test"),
-		conn:   mockConn(t, response),
-		pdu:    buildPDU(0xF7, 0x896E, 2),
-		decode: dec,
-		length: n,
-		scale:  1.0,
+		log:     util.NewLogger("test"),
+		conn:    mockConn(t, response),
+		pdu:     buildPDU(0xF7, 0x896E, 2),
+		decode:  dec,
+		length:  n,
+		scale:   1.0,
+		timeout: time.Second,
 	}
 	getter, err := p.FloatGetter()
 	require.NoError(t, err)
@@ -106,12 +111,13 @@ func TestFloatGetter_ET_SoC(t *testing.T) {
 	response := singleRegResponse(t, capGW10kETBattery, 14, 2, 0xf7)
 	dec, n := decodeFor(t, "uint16")
 	p := &AA55UDP{
-		log:    util.NewLogger("test"),
-		conn:   mockConn(t, response),
-		pdu:    buildPDU(0xF7, 0x908F, 1),
-		decode: dec,
-		length: n,
-		scale:  1.0,
+		log:     util.NewLogger("test"),
+		conn:    mockConn(t, response),
+		pdu:     buildPDU(0xF7, 0x908F, 1),
+		decode:  dec,
+		length:  n,
+		scale:   1.0,
+		timeout: time.Second,
 	}
 	getter, err := p.FloatGetter()
 	require.NoError(t, err)
@@ -200,4 +206,50 @@ func mockConn(t *testing.T, response []byte) *net.UDPConn {
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 	return conn
+}
+
+// TestFloatGetter_RejectsForeignResponse_BlockMode verifies that a well-formed
+// frame answering a *different* request is rejected instead of decoded.
+// The GoodWe WiFi dongle serves all clients through one reply slot and may
+// hand one client's reply to another. Here the running-data block read
+// (READ 125 @ 0x891C) is answered with the 24-register battery-info block:
+// decoding pv power at offset 10 of that frame would yield garbage.
+func TestFloatGetter_RejectsForeignResponse_BlockMode(t *testing.T) {
+	dec, n := decodeFor(t, "int32")
+	p := &AA55UDP{
+		log:     util.NewLogger("test"),
+		conn:    mockConn(t, mustHex(t, capGW10kETBattery)),
+		pdu:     buildPDU(0xF7, 0x891C, 125),
+		offset:  10, // pv1 power (0x8921) within the block
+		decode:  dec,
+		length:  n,
+		scale:   1.0,
+		timeout: time.Second,
+	}
+	getter, err := p.FloatGetter()
+	require.NoError(t, err)
+	_, err = getter()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "48")
+	assert.Contains(t, err.Error(), "250")
+}
+
+// TestFloatGetter_RejectsForeignResponse_RegisterMode verifies the same for a
+// single-register read: a 2-register request answered with a full
+// 125-register block must not be decoded at offset 0.
+func TestFloatGetter_RejectsForeignResponse_RegisterMode(t *testing.T) {
+	dec, n := decodeFor(t, "int32")
+	p := &AA55UDP{
+		log:     util.NewLogger("test"),
+		conn:    mockConn(t, mustHex(t, capGW10kET)),
+		pdu:     buildPDU(0xF7, 0x8941, 2),
+		decode:  dec,
+		length:  n,
+		scale:   1.0,
+		timeout: time.Second,
+	}
+	getter, err := p.FloatGetter()
+	require.NoError(t, err)
+	_, err = getter()
+	require.Error(t, err)
 }

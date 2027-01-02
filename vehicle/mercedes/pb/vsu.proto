@@ -1,0 +1,136 @@
+syntax = "proto3";
+
+// Reduced evcc variant of the Mercedes-Benz VehicleStatusUpdate (VSU), see
+// vehicle-events.proto and client.proto in https://github.com/ReneNulschDE/MBSDK-Proto.
+//
+// Only the messages and attributes evcc uses are declared, all others are skipped as unknown
+// fields. Field numbers must match the original. The package name differs from the
+// original to avoid conflicts in the protobuf registry, it is not part of the wire format.
+//
+// Regenerate with:
+//   protoc --go_out=. --go_opt=paths=source_relative vsu.proto
+
+package evcc.mercedes.vsu;
+
+option go_package = "github.com/evcc-io/evcc/vehicle/mercedes/pb";
+
+enum AttributeStatus {
+  VALUE_VALID = 0;
+  VALUE_NOT_RECEIVED = 1;
+  VALUE_INVALID = 3;
+  VALUE_NOT_AVAILABLE = 4;
+}
+
+enum ChargingStatus {
+  CHARGING = 0;
+  END_OF_CHARGE = 1;
+  CHARGE_BREAK = 2;
+  CHARGE_CABLE_UNPLUGGED = 3;
+  CHARGING_ERROR = 4;
+  SLOW_CHARGING = 5;
+  FAST_CHARGING = 6;
+  DISCHARGING = 7;
+  NO_CHARGING = 8;
+  SLOW_CHARGING_AFTER_REACHING_TRIP_TARGET = 9;
+  CHARGING_AFTER_REACHING_TRIP_TARGET = 10;
+  FAST_CHARGING_AFTER_REACHING_TRIP_TARGET = 11;
+  COMMUNICATION_WITH_EVSE_ACTIVE_NO_ENERGY_FLOW = 12;
+  AC_CHARGING_ACTIVE = 13;
+  DC_CHARGING_ACTIVE = 14;
+  SOH_BATTERY_CALIBRATION_ACTIVE = 15;
+  UNKNOWN = 16;
+}
+
+enum PrecondNow {
+  INACTIVE = 0;
+  ACTIVE = 1;
+}
+
+// covers ChargeProgram and SelectedChargeProgram, which share these values
+enum ChargeProgram {
+  CHARGE_PROGRAM_DEFAULT = 0;
+  CHARGE_PROGRAM_INSTANT = 1;
+  CHARGE_PROGRAM_HOME = 2;
+  CHARGE_PROGRAM_WORK = 3;
+}
+
+message Metadata {
+  AttributeStatus status = 2;
+}
+
+// covers Int64RatioAttribute and Int64DistanceAttribute, without unit and display value
+message Int64Attribute {
+  int64 value = 1;
+  Metadata metadata = 2;
+}
+
+message DoubleAttribute {
+  double value = 1;
+  Metadata metadata = 2;
+}
+
+message BoolAttribute {
+  bool value = 1;
+  Metadata metadata = 2;
+}
+
+message ChargingStatusAttribute {
+  ChargingStatus value = 1;
+  Metadata metadata = 2;
+}
+
+message PrecondNowAttribute {
+  PrecondNow value = 1;
+  Metadata metadata = 2;
+}
+
+message ChargeProgramAttribute {
+  ChargeProgram value = 1;
+  Metadata metadata = 2;
+}
+
+message ChargeProgramParameters {
+  ChargeProgram charge_program = 1;
+  int32 max_soc = 2;
+}
+
+message ChargeProgramsAttribute {
+  repeated ChargeProgramParameters value = 1;
+  Metadata metadata = 2;
+}
+
+// response of the widget api and part of the push api update
+message VehicleStatusUpdate {
+  bool full_update = 2;
+  ChargeProgramsAttribute charge_programs = 27;
+  ChargingStatusAttribute chargingstatus = 50;
+  Int64Attribute max_soc = 138;
+  Int64Attribute odo = 147;
+  DoubleAttribute position_lat = 165;
+  DoubleAttribute position_long = 166;
+  BoolAttribute precond_active = 167;
+  PrecondNowAttribute precond_now = 171;
+  Int64Attribute rangeelectric = 183;
+  ChargeProgramAttribute selected_charge_program = 190;
+  Int64Attribute soc = 196;
+}
+
+message VehicleStatusUpdates {
+  int64 sequence_number = 1;
+  // keyed by vin
+  map<string, VehicleStatusUpdate> vehicle_status_updates = 2;
+}
+
+message AcknowledgeVehicleStatusUpdates {
+  int64 sequence_number = 1;
+}
+
+// push api to client, part of a oneof in the original
+message PushMessage {
+  VehicleStatusUpdates vehicle_status_updates = 24;
+}
+
+// client to push api, part of a oneof in the original
+message ClientMessage {
+  AcknowledgeVehicleStatusUpdates acknowledge_vehicle_status_updates = 28;
+}

@@ -11,8 +11,7 @@ builds:
       - -trimpath
       - -tags=release
     ldflags:
-      # the package version carries a timestamp for ordering, the reported version does not
-      - -X github.com/evcc-io/evcc/util.Version={{ if .IsSnapshot }}{{ incminor .Tag }}-dev+{{ .ShortCommit }}{{ else }}{{ .Version }}{{ end }} -X github.com/evcc-io/evcc/util.Commit={{ .ShortCommit }} -s -w
+      - -X github.com/evcc-io/evcc/util.Version={{ .Version }} -X github.com/evcc-io/evcc/util.Commit={{ .ShortCommit }} -s -w
     env:
       - CGO_ENABLED=0
     goos:
@@ -28,12 +27,6 @@ builds:
         goarch: arm
       - goos: windows
         goarch: arm64
-    overrides:
-      - goos: windows
-        goarch: amd64
-        flags:
-          - -trimpath
-          - -tags=release,timetzdata
 
 env:
   - CGO_ENABLED=0
@@ -57,10 +50,9 @@ checksum:
   name_template: "checksums.txt"
 
 snapshot:
-  # semver pre-release of the upcoming version. The timestamp makes the package
-  # version increase monotonically: apt compares it numerically, while the commit
-  # alone would sort randomly.
-  version_template: "{{ incminor .Version }}-dev.{{ .Timestamp }}+{{ .ShortCommit }}"
+  # semver pre-release of the upcoming version, the timestamp keeps the package
+  # version increasing monotonically for apt
+  version_template: "{{ incminor .Version }}-dev.{{ .Timestamp }}"
 
 changelog:
   sort: asc
@@ -87,6 +79,9 @@ nfpms:
 
     formats:
       - deb
+
+    deb:
+      compression: xz # a sixth smaller than gzip, readable by every dpkg
 
     dependencies:
       - adduser
