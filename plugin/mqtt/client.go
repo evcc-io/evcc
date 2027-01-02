@@ -159,6 +159,14 @@ func NewClient(log *util.Logger, broker, user, password, clientID string, qos by
 	return mc, nil
 }
 
+// Close disconnects from the broker and stops reconnecting
+func (m *Client) Close() error {
+	ctx, cancel := timeout()
+	defer cancel()
+
+	return m.client.Disconnect(ctx)
+}
+
 // receiveMaximum limits unacknowledged incoming QoS 1/2 messages. paho sizes a
 // buffer per connection by it, unset that is 65535 slots or 512 KiB per reconnect.
 const receiveMaximum uint16 = 128
