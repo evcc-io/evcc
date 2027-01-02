@@ -19,7 +19,7 @@
 	</YamlModal>
 </template>
 
-<script>
+<script lang="ts">
 import YamlModal from "../YamlModal.vue";
 import defaultYaml from "../defaultYaml/messaging.yaml?raw";
 
