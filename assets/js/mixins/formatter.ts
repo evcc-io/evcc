@@ -78,6 +78,7 @@ const CURRENCY_SYMBOLS: Record<CURRENCY, string> = {
   UAH: "₴",
   RUB: "₽",
   KZT: "₸",
+  XPF: "F",
 };
 
 // list of currencies where energy price should be displayed in subunits (factor 100)

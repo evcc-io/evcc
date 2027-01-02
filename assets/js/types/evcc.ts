@@ -951,6 +951,7 @@ export enum CURRENCY {
   UAH = "UAH",
   RUB = "RUB",
   KZT = "KZT",
+  XPF = "XPF",
 }
 
 /** ISO 3166-1 alpha-2 country codes, names resolved via Intl.DisplayNames. */
