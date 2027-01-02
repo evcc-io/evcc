@@ -3,7 +3,7 @@
 		<button
 			v-for="(option, i) in options"
 			:id="i === 0 ? id : undefined"
-			:key="typeof option.value === 'boolean' ? `boolean:${option.value}` : option.value"
+			:key="`${typeof option.value}:${option.value}`"
 			type="button"
 			role="radio"
 			:aria-checked="optionSelected(option)"
