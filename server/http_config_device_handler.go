@@ -468,7 +468,15 @@ func updateDevice[T any](ctx context.Context, id int, class templates.Class, req
 		return errors.New("not configurable")
 	}
 
-	return configurable.Update(merged, instance, config.WithProperties(req.Properties))
+	old := dev.Instance()
+
+	if err := configurable.Update(merged, instance, config.WithProperties(req.Properties)); err != nil {
+		return err
+	}
+
+	h.Update(dev, old)
+
+	return nil
 }
 
 // updateDeviceHandler updates database device's configuration by class

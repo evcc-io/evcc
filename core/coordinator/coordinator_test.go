@@ -1,11 +1,13 @@
 package coordinator
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
+	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )
 
@@ -72,4 +74,35 @@ func TestVehicleDetectByStatus(t *testing.T) {
 			c.release(res)
 		}
 	}
+}
+
+func TestReplace(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	v1, v2, v3 := api.NewMockVehicle(ctrl), api.NewMockVehicle(ctrl), api.NewMockVehicle(ctrl)
+	lp := loadpoint.NewMockAPI(ctrl)
+
+	c := New(util.NewLogger("foo"), []api.Vehicle{v1, v2})
+	c.acquire(lp, v1)
+
+	// owner takes over the new instance
+	lp.EXPECT().SetVehicle(v3).Do(func(v api.Vehicle) {
+		c.acquire(lp, v)
+	})
+	c.Replace(v1, v3)
+
+	assert.True(t, slices.Equal([]api.Vehicle{v3, v2}, c.GetVehicles(false)))
+	assert.Nil(t, c.Owner(v1))
+	assert.Same(t, lp, c.Owner(v3))
+
+	// missing old instance adds the vehicle
+	c.Replace(nil, v1)
+	assert.True(t, slices.Equal([]api.Vehicle{v3, v2, v1}, c.GetVehicles(false)))
+
+	// missing new instance removes the vehicle and releases the owner
+	lp.EXPECT().SetVehicle(nil)
+	c.Replace(v3, nil)
+
+	assert.True(t, slices.Equal([]api.Vehicle{v2, v1}, c.GetVehicles(false)))
+	assert.Nil(t, c.Owner(v3))
 }

@@ -90,7 +90,7 @@ func (site *Site) publishVehicles() {
 	site.publish(keys.Vehicles, res)
 }
 
-// updateVehicles adds or removes a vehicle asynchronously
+// updateVehicles adds, removes or replaces a vehicle asynchronously
 func (site *Site) updateVehicles(op config.Operation, dev config.Device[api.Vehicle]) {
 	vehicle := dev.Instance()
 
@@ -100,6 +100,12 @@ func (site *Site) updateVehicles(op config.Operation, dev config.Device[api.Vehi
 
 	case config.OpDelete:
 		site.coordinator.Delete(vehicle)
+
+	case config.OpUpdate:
+		// dev carries the replaced instance
+		if cur, err := config.Vehicles().ByName(dev.Config().Name); err == nil {
+			site.coordinator.Replace(vehicle, cur.Instance())
+		}
 	}
 
 	// TODO remove vehicle from mqtt

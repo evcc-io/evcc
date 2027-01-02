@@ -46,6 +46,7 @@ type Handler[T any] interface {
 	Devices() []Device[T]
 	Add(dev Device[T]) error
 	Delete(name string) error
+	Update(dev Device[T], old T)
 	ByName(name string) (Device[T], error)
 }
 

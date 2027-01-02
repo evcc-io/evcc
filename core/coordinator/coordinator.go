@@ -85,6 +85,31 @@ func (c *Coordinator) Delete(vehicle api.Vehicle) {
 	c.mu.Unlock()
 }
 
+// Replace swaps a vehicle instance and hands the new one to the owner of the old one
+func (c *Coordinator) Replace(old, vehicle api.Vehicle) {
+	if vehicle == nil {
+		c.Delete(old)
+		return
+	}
+
+	c.mu.Lock()
+
+	if i := slices.Index(c.vehicles, old); i >= 0 {
+		c.vehicles[i] = vehicle
+	} else {
+		c.vehicles = append(c.vehicles, vehicle)
+	}
+
+	if o, ok := c.tracked[old]; ok {
+		// defer call to SetVehicle to avoid deadlock on c.mu
+		defer o.SetVehicle(vehicle)
+	}
+	delete(c.tracked, old)
+
+	// unlock before deferred SetVehicle executes as this will round-trip back here
+	c.mu.Unlock()
+}
+
 func (c *Coordinator) acquire(owner loadpoint.API, vehicle api.Vehicle) {
 	c.mu.Lock()
 

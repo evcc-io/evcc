@@ -18,6 +18,7 @@ type Operation string
 const (
 	OpAdd    Operation = "add"
 	OpDelete Operation = "del"
+	OpUpdate Operation = "update"
 )
 
 var ErrNotFound = errors.New("not found")
@@ -74,6 +75,11 @@ func (cp *handler[T]) Delete(name string) error {
 	cp.mu.Unlock()
 
 	return fmt.Errorf("%w: %s", ErrNotFound, name)
+}
+
+// Update publishes the device with the instance it had before its update
+func (cp *handler[T]) Update(dev Device[T], old T) {
+	bus.Publish(cp.topic, OpUpdate, NewStaticDevice(dev.Config(), old))
 }
 
 // ByName provides device by name
