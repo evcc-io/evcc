@@ -383,6 +383,7 @@ func newTestDsmr(frame map[string]string) *Dsmr {
 		frame:   frame,
 	}
 	m.decorateEnergy()
+	m.decoratePeakPower()
 	m.decorateCurrents()
 	m.decorateVoltages()
 	m.decoratePowers()
@@ -499,6 +500,21 @@ func TestDsmrCombinedEnergy(t *testing.T) {
 	r, err := re.ReturnEnergy()
 	require.NoError(t, err)
 	require.InDelta(t, 89.012, r, 1e-6)
+}
+
+// TestDsmrPeakPower reads the month's peak demand behind its timestamp group
+func TestDsmrPeakPower(t *testing.T) {
+	frame := parseFrame("0-0:1.0.0(200512135409S)\r\n1-0:1.6.0(200509134558S)(02.589*kW)\r\n1-0:1.7.0(00.330*kW)\r\n")
+	require.Equal(t, "200512135409S", frame["0-0:1.0.0"])
+	require.Equal(t, "00.330", frame[obis.PowerImport])
+
+	pp, ok := api.Cap[api.MeterPeakPower](newTestDsmr(frame))
+	require.True(t, ok, "MeterPeakPower expected")
+	p, err := pp.PeakPower()
+	require.NoError(t, err)
+	require.InDelta(t, 2589, p, 1e-6)
+
+	require.False(t, api.HasCap[api.MeterPeakPower](newTestDsmr(map[string]string{obis.PowerImport: "00.330"})))
 }
 
 // TestDsmrPhaseGating verifies the three-phase capabilities are only offered
