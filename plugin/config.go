@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 
 	reg "github.com/evcc-io/evcc/util/registry"
 )
@@ -54,7 +55,46 @@ type (
 // Config is the general plugin config
 type Config struct {
 	Source string
+	Range  *NumericRange  // optional plausibility bound, any source
 	Other  map[string]any `mapstructure:",remain" yaml:",inline"`
+}
+
+// NumericRange restricts a numeric getter's result to a plausible range.
+// A value outside the range is treated like a failed read. Configure it on the
+// actual reading source, not on a caching wrapper such as the default plugin:
+// a wrapper that locks in its first successful read would keep returning a
+// rejected value forever instead of retrying.
+type NumericRange struct {
+	Min, Max *float64
+}
+
+func (r *NumericRange) validate() error {
+	if r.Min != nil && r.Max != nil && *r.Min > *r.Max {
+		return fmt.Errorf("range: minimum %.5g exceeds maximum %.5g", *r.Min, *r.Max)
+	}
+	return nil
+}
+
+func (r *NumericRange) check(v float64) error {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return fmt.Errorf("value out of range: %v", v)
+	}
+	if r.Min != nil && v < *r.Min {
+		return fmt.Errorf("value %.5g below minimum %.5g", v, *r.Min)
+	}
+	if r.Max != nil && v > *r.Max {
+		return fmt.Errorf("value %.5g above maximum %.5g", v, *r.Max)
+	}
+	return nil
+}
+
+// checkInt is like check but avoids float64's loss of int64 precision for the
+// sentinel values an overflowing conversion commonly produces.
+func (r *NumericRange) checkInt(v int64) error {
+	if v == math.MinInt64 || v == math.MaxInt64 {
+		return fmt.Errorf("value out of range: %d", v)
+	}
+	return r.check(float64(v))
 }
 
 func plugin[T any](typ string, ctx context.Context, config *Config) (T, error) {
@@ -92,7 +132,25 @@ func (c *Config) IntGetter(ctx context.Context) (func() (int64, error), error) {
 		return nil, err
 	}
 
-	return prov.IntGetter()
+	get, err := prov.IntGetter()
+	if err != nil || c.Range == nil {
+		return get, err
+	}
+
+	if err := c.Range.validate(); err != nil {
+		return nil, err
+	}
+
+	return func() (int64, error) {
+		v, err := get()
+		if err != nil {
+			return 0, err
+		}
+		if err := c.Range.checkInt(v); err != nil {
+			return 0, err
+		}
+		return v, nil
+	}, nil
 }
 
 func (c *Config) FloatGetter(ctx context.Context) (func() (float64, error), error) {
@@ -101,7 +159,25 @@ func (c *Config) FloatGetter(ctx context.Context) (func() (float64, error), erro
 		return nil, err
 	}
 
-	return prov.FloatGetter()
+	get, err := prov.FloatGetter()
+	if err != nil || c.Range == nil {
+		return get, err
+	}
+
+	if err := c.Range.validate(); err != nil {
+		return nil, err
+	}
+
+	return func() (float64, error) {
+		v, err := get()
+		if err != nil {
+			return 0, err
+		}
+		if err := c.Range.check(v); err != nil {
+			return 0, err
+		}
+		return v, nil
+	}, nil
 }
 
 func (c *Config) StringGetter(ctx context.Context) (func() (string, error), error) {
