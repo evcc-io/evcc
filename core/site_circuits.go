@@ -367,8 +367,14 @@ func (site *Site) LoadManagementPower(lp loadpoint.API, until time.Time) api.Rat
 		profile, _ = site.homeProfileCached()
 	}
 
+	// plans and forecasts do not reach further
+	now := time.Now()
+	if horizon := now.Add(7 * 24 * time.Hour); until.After(horizon) {
+		until = horizon
+	}
+
 	var res api.Rates
-	for start := time.Now().Truncate(tariff.SlotDuration); start.Before(until); start = start.Add(tariff.SlotDuration) {
+	for start := now.Truncate(tariff.SlotDuration); start.Before(until); start = start.Add(tariff.SlotDuration) {
 		end := start.Add(tariff.SlotDuration)
 		available := math.Inf(1)
 
