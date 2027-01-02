@@ -1,6 +1,7 @@
 package cardata
 
 import (
+	"crypto/rand"
 	"testing"
 	"time"
 
@@ -14,9 +15,10 @@ import (
 func TestCardataStreaming(t *testing.T) {
 	ctx := t.Context()
 
+	conn := NewMqttConnector(util.NewLogger("foo"), rand.Text(), nil)
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), conn, "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
@@ -30,9 +32,8 @@ func TestCardataStreaming(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 42.0, soc)
 
-	mqtt := mqttConnections["client"]
-	require.Len(t, mqtt.subscriptions["VIN"], 1, "streaming channel")
-	dataC := mqtt.subscriptions["VIN"][0].in
+	require.Len(t, conn.subscriptions["VIN"], 1, "streaming channel")
+	dataC := conn.subscriptions["VIN"][0].in
 
 	dataC <- StreamingMessage{
 		Vin: "vin",
@@ -50,7 +51,7 @@ func TestCardataStreaming(t *testing.T) {
 func TestBrokerStreaming(t *testing.T) {
 	ctx := t.Context()
 
-	conn := NewBrokerConnector(ctx, util.NewLogger("foo"), pluginmqtt.Config{Broker: t.Name()}, "bmw/raw/+")
+	conn := NewBrokerConnector(util.NewLogger("foo"), pluginmqtt.Config{Broker: t.Name()}, "bmw/raw/+")
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
@@ -73,7 +74,7 @@ func TestBrokerStreaming(t *testing.T) {
 func TestStreamingTimestamps(t *testing.T) {
 	ctx := t.Context()
 
-	conn := NewMqttConnector(ctx, util.NewLogger("foo"), t.Name(), nil)
+	conn := NewMqttConnector(util.NewLogger("foo"), t.Name(), nil)
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
@@ -118,7 +119,7 @@ func TestSocFallback(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
@@ -175,7 +176,7 @@ func TestRangeFallback(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
@@ -232,7 +233,7 @@ func TestStatusFallback(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "at",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
@@ -336,7 +337,7 @@ func TestNeueKlasseFallback(t *testing.T) {
 
 	p := NewProvider(ctx, util.NewLogger("foo"), nil, oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "token",
-	}), NewMqttConnector(ctx, util.NewLogger("foo"), "client", nil), "vin", time.Hour)
+	}), NewMqttConnector(util.NewLogger("foo"), "client", nil), "vin", time.Hour)
 
 	// prevent container panic
 	p.updated = time.Now()
