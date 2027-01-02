@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -104,5 +105,26 @@ func TestWrapperRetry(t *testing.T) {
 		synctest.Wait()
 		assert.Equal(t, created+1, retryable.created())
 		assert.Same(t, retryable, w.tariff)
+	})
+}
+
+var nestedCtx atomic.Value
+
+func init() {
+	registry.AddCtx("test-nested", func(ctx context.Context, _ map[string]any) (api.Tariff, error) {
+		nestedCtx.Store(ctx)
+		return nil, errors.New("unavailable")
+	})
+}
+
+func TestWrapperRetryReleasesFailedAttempt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		NewWrapper(t.Context(), "test-nested", nil, errors.New("unavailable"))
+
+		time.Sleep(config.RetryInterval)
+		synctest.Wait()
+
+		// retries of nested tariffs end with the failed attempt
+		require.Error(t, nestedCtx.Load().(context.Context).Err())
 	})
 }

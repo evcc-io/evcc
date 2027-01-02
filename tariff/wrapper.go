@@ -52,7 +52,16 @@ func (v *Wrapper) instance() (api.Tariff, error) {
 }
 
 func (v *Wrapper) create() error {
-	t, err := NewFromConfig(v.ctx, v.typ, v.config)
+	ctx, cancel := context.WithCancel(v.ctx)
+
+	t, err := NewFromConfig(ctx, v.typ, v.config)
+
+	// a failed attempt must not leave retries of nested tariffs behind
+	defer func() {
+		if err != nil {
+			cancel()
+		}
+	}()
 
 	v.mu.Lock()
 	defer v.mu.Unlock()

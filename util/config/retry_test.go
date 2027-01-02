@@ -29,8 +29,12 @@ func TestRetryDevice(t *testing.T) {
 			return cc.Name, nil
 		}
 
+		disabled := NewConfigurableDevice[any](&Config{ID: 1, Properties: Properties{Disable: true}}, nil)
+		require.NoError(t, h.Add(disabled))
+
 		RetryDevice(t.Context(), h, dev, create)
 		RetryDevice(t.Context(), h, deleted, create)
+		RetryDevice(t.Context(), h, disabled, create)
 		require.NoError(t, h.Delete("deleted"))
 
 		// creation has just failed: no immediate retry
@@ -39,7 +43,7 @@ func TestRetryDevice(t *testing.T) {
 
 		time.Sleep(RetryInterval)
 		synctest.Wait()
-		require.Equal(t, int32(1), calls.Load(), "removed device is not retried")
+		require.Equal(t, int32(1), calls.Load(), "removed and disabled devices are not retried")
 		require.Nil(t, dev.Instance())
 
 		available.Store(1)

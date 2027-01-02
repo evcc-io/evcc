@@ -338,6 +338,7 @@ func retryInstance[T any](log *util.Logger, newFromConf newFromConfFunc[T]) func
 
 		typ, other, err := config.CustomDevice(cc.Type, cc.Other)
 		if err != nil {
+			log.WARN.Printf("creating %s failed: %v", cc.Name, err)
 			return zero, err
 		}
 
@@ -1244,14 +1245,24 @@ func configureMessengers(confMessaging *globalconfig.Messaging, confEvents *glob
 }
 
 func tariffInstance(log *util.Logger, name string, conf config.Typed) (api.Tariff, error) {
-	ctx := util.WithLogger(shutdown.Context(), log)
+	parent := util.WithLogger(shutdown.Context(), log)
 
 	typ, other, err := config.CustomDevice(conf.Type, conf.Other)
 	if err != nil {
 		return nil, fmt.Errorf("cannot decode custom tariff '%s': %w", name, err)
 	}
 
+	ctx, cancel := context.WithCancel(parent)
+
 	instance, err := tariff.NewFromConfig(ctx, typ, other)
+
+	// a failed attempt must not leave retries of nested tariffs behind
+	defer func() {
+		if err != nil {
+			cancel()
+		}
+	}()
+
 	if err != nil {
 		if _, ok := errors.AsType[*util.ConfigError](err); ok {
 			return nil, err
@@ -1259,7 +1270,7 @@ func tariffInstance(log *util.Logger, name string, conf config.Typed) (api.Tarif
 
 		// wrap non-config tariff errors to prevent fatals
 		log.ERROR.Printf("creating tariff %s failed: %v", name, err)
-		instance = tariff.NewWrapper(ctx, typ, other, err)
+		instance = tariff.NewWrapper(parent, typ, other, err)
 	}
 
 	return instance, nil

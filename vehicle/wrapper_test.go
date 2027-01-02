@@ -116,12 +116,17 @@ func TestWrapperRetry(t *testing.T) {
 }
 
 func TestWrapperPermanent(t *testing.T) {
-	calls := retryCalls()
+	synctest.Test(t, func(t *testing.T) {
+		calls := retryCalls()
 
-	res := NewWrapper(context.TODO(), "my car", "test-retry", nil, backoff.Permanent(errors.New("invalid yaml")))
+		res := NewWrapper(t.Context(), "my car", "test-retry", nil, backoff.Permanent(errors.New("invalid yaml")))
 
-	_, err := res.Soc()
-	require.ErrorContains(t, err, "invalid yaml")
-	assert.Equal(t, []api.Feature{api.Offline}, res.Features())
-	assert.Equal(t, calls, retryCalls())
+		time.Sleep(config.RetryInterval)
+		synctest.Wait()
+
+		_, err := res.Soc()
+		require.ErrorContains(t, err, "invalid yaml")
+		assert.Equal(t, []api.Feature{api.Offline}, res.Features())
+		assert.Equal(t, calls, retryCalls())
+	})
 }
