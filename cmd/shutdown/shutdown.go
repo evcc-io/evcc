@@ -27,6 +27,15 @@ func Context() context.Context {
 
 // AfterFunc runs cb when ctx ends. Cleanup waits for cb, hence ctx must derive from Context.
 func AfterFunc(ctx context.Context, cb func()) {
+	mu.Lock()
+	defer mu.Unlock()
+
+	// Cleanup has cancelled and no longer accepts waits
+	if Context().Err() != nil {
+		context.AfterFunc(ctx, cb)
+		return
+	}
+
 	pending.Add(1)
 	context.AfterFunc(ctx, func() {
 		defer pending.Done()
@@ -47,7 +56,10 @@ func Cleanup(doneC chan struct{}) {
 	wg.Wait()
 
 	// cancel after the shutdown functions, these may still use the devices
+	mu.Lock()
 	cancel()
+	mu.Unlock()
+
 	pending.Wait()
 
 	close(doneC)

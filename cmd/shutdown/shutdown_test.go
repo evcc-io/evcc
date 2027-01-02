@@ -9,14 +9,18 @@ import (
 )
 
 func TestCleanupCancelsContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(Context())
-	defer cancel()
+	// reset for repeated runs
+	ctx, cancel = context.WithCancel(context.Background())
+	handlers = nil
+
+	devCtx, devCancel := context.WithCancel(Context())
+	defer devCancel()
 
 	var hookErr error
-	Register(func() { hookErr = ctx.Err() })
+	Register(func() { hookErr = devCtx.Err() })
 
 	var released bool
-	AfterFunc(ctx, func() {
+	AfterFunc(devCtx, func() {
 		time.Sleep(10 * time.Millisecond)
 		released = true
 	})
@@ -26,11 +30,13 @@ func TestCleanupCancelsContext(t *testing.T) {
 	AfterFunc(removed, func() {})
 	remove()
 
+	require.False(t, released, "teardown waits for the context")
+
 	doneC := make(chan struct{})
 	go Cleanup(doneC)
 	<-doneC
 
 	require.NoError(t, hookErr, "devices are alive during shutdown functions")
-	require.ErrorIs(t, ctx.Err(), context.Canceled)
+	require.ErrorIs(t, devCtx.Err(), context.Canceled)
 	require.True(t, released, "cleanup waits for context teardown")
 }
