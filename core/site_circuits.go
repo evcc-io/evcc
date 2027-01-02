@@ -29,12 +29,12 @@ type circuitStruct struct {
 }
 
 // updateCircuits updates all circuits' power and currents
-func (site *Site) updateCircuits() {
+func (site *Site) updateCircuits(grid *api.MeterReading) {
 	if site.circuit == nil {
 		return
 	}
 
-	if err := site.circuit.Update(site.loadpointsAsCircuitDevices()); err != nil {
+	if err := site.circuit.Update(site.loadpointsAsCircuitDevices(), grid); err != nil {
 		site.log.ERROR.Println(err)
 	}
 

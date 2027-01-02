@@ -102,7 +102,8 @@ func TestSiteUpdateAfterMeterDeletion(t *testing.T) {
 	s := newDeleteTestSite(t, ctrl)
 
 	// baseline: everything still referenced
-	require.NoError(t, s.updateGridMeter())
+	_, err := s.updateGridMeter()
+	require.NoError(t, err)
 	s.updatePvMeters()
 	s.updateBatteryMeters()
 
@@ -116,7 +117,8 @@ func TestSiteUpdateAfterMeterDeletion(t *testing.T) {
 	s.SetBatteryMeterRefs(nil)
 
 	require.NotPanics(t, func() {
-		require.NoError(t, s.updateGridMeter())
+		_, err := s.updateGridMeter()
+		require.NoError(t, err)
 		s.updatePvMeters()
 		s.updateBatteryMeters()
 	}, "update loop must survive the refs being cleared")

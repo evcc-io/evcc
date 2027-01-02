@@ -1135,17 +1135,17 @@ func (mr *MockCircuitMockRecorder) SetTitle(arg0 any) *gomock.Call {
 }
 
 // Update mocks base method.
-func (m *MockCircuit) Update(arg0 []CircuitLoad) error {
+func (m *MockCircuit) Update(arg0 []CircuitLoad, arg1 *MeterReading) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Update", arg0)
+	ret := m.ctrl.Call(m, "Update", arg0, arg1)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // Update indicates an expected call of Update.
-func (mr *MockCircuitMockRecorder) Update(arg0 any) *gomock.Call {
+func (mr *MockCircuitMockRecorder) Update(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockCircuit)(nil).Update), arg0)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockCircuit)(nil).Update), arg0, arg1)
 }
 
 // ValidateCurrent mocks base method.

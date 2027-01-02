@@ -307,6 +307,14 @@ type CircuitLoad interface {
 	GetCircuit() Circuit
 }
 
+// MeterReading carries a meter's reading so circuits sharing that meter do not read it again
+type MeterReading struct {
+	Meter    Meter
+	Power    float64
+	Currents []float64 // signed per-phase currents, nil when missing or failed
+	Err      error     // power read error
+}
+
 // Circuit defines the load control domain
 type Circuit interface {
 	CircuitMeasurements
@@ -322,7 +330,7 @@ type Circuit interface {
 	GetMaxCurrent() float64
 	SetMaxPower(float64)
 	SetMaxCurrent(float64)
-	Update([]CircuitLoad) error
+	Update([]CircuitLoad, *MeterReading) error
 	ValidateCurrent(old, new float64) float64
 	ValidatePower(old, new float64) float64
 }

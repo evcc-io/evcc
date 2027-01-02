@@ -1056,28 +1056,34 @@ func (site *Site) updateExtMeters() {
 }
 
 // updateGridMeter updates grid meter
-func (site *Site) updateGridMeter() error {
+func (site *Site) updateGridMeter() (*api.MeterReading, error) {
 	if site.gridMeter == nil {
-		return nil
+		return nil, nil
 	}
 
 	mm := types.Measurement{Name: site.gridMeter.Config().Name}
 
 	meter := site.gridMeter.Instance()
 	if meter == nil {
-		return errors.New("grid meter disabled, restart required")
+		return nil, errors.New("grid meter disabled, restart required")
 	}
+
+	reading := &api.MeterReading{Meter: meter}
 
 	if res, err := backoff.RetryWithData(meter.CurrentPower, modbus.Backoff()); err == nil {
 		mm.Power = res
+		reading.Power = res
 
 		site.Lock()
 		site.gridPower = res
 		site.Unlock()
 
 		site.log.DEBUG.Printf("grid power: %.0fW", res)
-	} else if !errors.Is(err, api.ErrNotAvailable) {
-		return fmt.Errorf("grid power: %v", err)
+	} else {
+		reading.Err = err
+		if !errors.Is(err, api.ErrNotAvailable) {
+			return reading, fmt.Errorf("grid power: %v", err)
+		}
 	}
 
 	// grid phase currents (signed)
@@ -1089,13 +1095,23 @@ func (site *Site) updateGridMeter() error {
 			if p1, p2, p3, err = phaseMeter.Powers(); err == nil {
 				mm.Powers = []float64{p1, p2, p3}
 				site.log.DEBUG.Printf("grid powers: %.0fW", mm.Powers)
-			} else if !errors.Is(err, api.ErrNotAvailable) {
-				site.log.ERROR.Printf("grid powers: %v", err)
+			} else {
+				// keep unsigned currents on error (safe overestimate for circuits)
+				p1, p2, p3 = 0, 0, 0
+				if !errors.Is(err, api.ErrNotAvailable) {
+					site.log.ERROR.Printf("grid powers: %v", err)
+				}
 			}
 		}
 
-		if i1, i2, i3, err := phaseMeter.Currents(); err == nil {
+		var i1, i2, i3 float64
+		if err := backoff.Retry(func() error {
+			var err error
+			i1, i2, i3, err = phaseMeter.Currents()
+			return err
+		}, modbus.Backoff()); err == nil {
 			mm.Currents = []float64{util.SignFromPower(i1, p1), util.SignFromPower(i2, p2), util.SignFromPower(i3, p3)}
+			reading.Currents = mm.Currents
 			site.log.DEBUG.Printf("grid currents: %.3gA", mm.Currents)
 		} else if !errors.Is(err, api.ErrNotAvailable) {
 			site.log.ERROR.Printf("grid currents: %v", err)
@@ -1137,12 +1153,13 @@ func (site *Site) updateGridMeter() error {
 
 	site.publish(keys.Grid, mm)
 
-	return nil
+	return reading, nil
 }
 
 // updateMeters reads all meters and returns the updated measurement state
-func (site *Site) updateMeters() (siteState, error) {
+func (site *Site) updateMeters() (siteState, *api.MeterReading, error) {
 	var eg errgroup.Group
+	var grid *api.MeterReading
 
 	eg.Go(func() error { site.updatePvMeters(); return nil })
 	eg.Go(func() error { site.updateBatteryMeters(); return nil })
@@ -1150,13 +1167,17 @@ func (site *Site) updateMeters() (siteState, error) {
 	eg.Go(func() error { site.updateConsumerMeters(); return nil })
 	eg.Go(func() error { site.updateExtMeters(); return nil })
 
-	eg.Go(site.updateGridMeter)
+	eg.Go(func() error {
+		var err error
+		grid, err = site.updateGridMeter()
+		return err
+	})
 
 	if err := eg.Wait(); err != nil {
-		return siteState{}, err
+		return siteState{}, grid, err
 	}
 
-	return site.state(), nil
+	return site.state(), grid, nil
 }
 
 func optimizerEnabled() bool {
@@ -1393,10 +1414,9 @@ func (site *Site) update(lp updater) {
 	// update loadpoints
 	totalChargePower := site.updateLoadpoints(consumption)
 
-	site.updateCircuits()
 	site.applyHemsLimits()
 
-	state, err := site.updateMeters()
+	state, grid, err := site.updateMeters()
 	if err != nil {
 		site.log.ERROR.Println(err)
 	} else {
@@ -1407,6 +1427,8 @@ func (site *Site) update(lp updater) {
 			site.setLastOptimizerSolve(nil)
 		}
 	}
+
+	site.updateCircuits(grid)
 
 	// after the meter update, so the grid collector holds this cycle's sample and its completed slot
 	site.updateGridPeak()

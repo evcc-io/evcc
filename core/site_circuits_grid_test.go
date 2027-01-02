@@ -127,7 +127,9 @@ func TestGridMeterOutage(t *testing.T) {
 
 			// last reading before the outage
 			lp.UpdateChargePowerAndCurrents()
-			site.updateCircuits()
+			_, grid, err := site.updateMeters()
+			require.NoError(t, err)
+			site.updateCircuits(grid)
 
 			charger.unplugged = tc.unplugged
 			meter.err = backoff.Permanent(errors.New("offline"))
@@ -246,5 +248,128 @@ func TestGridMeterOutageWelcomeCharge(t *testing.T) {
 			update(new(0.0))
 		}
 		assert.False(t, charger.enabled, "stopped after its duration")
+	})
+}
+
+// countingMeter counts calls to each meter interface method
+type countingMeter struct {
+	powerCalls, powersCalls, currentsCalls int
+	powerErr, powersErr, currentsErr       error
+	power                                  float64
+	p1, p2, p3                             float64
+	i1, i2, i3                             float64
+}
+
+func (m *countingMeter) CurrentPower() (float64, error) {
+	m.powerCalls++
+	return m.power, m.powerErr
+}
+
+func (m *countingMeter) Powers() (float64, float64, float64, error) {
+	m.powersCalls++
+	return m.p1, m.p2, m.p3, m.powersErr
+}
+
+func (m *countingMeter) Currents() (float64, float64, float64, error) {
+	m.currentsCalls++
+	return m.i1, m.i2, m.i3, m.currentsErr
+}
+
+func TestGridMeterCircuitSingleRead(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, metrics.SetupSchema())
+
+	home, err := metrics.NewCollector(metrics.Home, metrics.Home, "")
+	require.NoError(t, err)
+
+	newSite := func(c api.Circuit, grid api.Meter) *Site {
+		site := NewSite()
+		site.circuit = c
+		site.collectors[metrics.Home] = home
+		site.gridMeter = config.NewStaticDevice(config.Named{}, grid)
+		site.tariffs = new(tariff.Tariffs)
+		site.stats = &Stats{updated: time.Now()}
+		site.prioritizer = prioritizer.New(nil)
+		return site
+	}
+
+	t.Run("root circuit", func(t *testing.T) {
+		gridMeter := &countingMeter{
+			power: 2300,
+			p1:    -500, p2: 1800, p3: 1000,
+			i1: 20, i2: 8, i3: 4, // L1 is negative power so signed current is -20A, max is 8A
+		}
+		c, err := circuit.New(util.NewLogger("main"), "main", 40, 5000, gridMeter, time.Minute)
+		require.NoError(t, err)
+
+		site := newSite(c, gridMeter)
+		site.update(nil)
+		site.update(nil)
+
+		assert.Equal(t, 2, gridMeter.powerCalls, "grid power read once per cycle")
+		assert.Equal(t, 2, gridMeter.powersCalls, "grid powers read once per cycle")
+		assert.Equal(t, 2, gridMeter.currentsCalls, "grid currents read once per cycle")
+		assert.Equal(t, 2300.0, c.GetChargePower())
+		assert.Equal(t, 8.0, c.GetMaxPhaseCurrent())
+
+		// power error: circuit must not re-read the grid meter
+		gridMeter.powerErr = backoff.Permanent(errors.New("offline"))
+		site.update(nil)
+		assert.Equal(t, 3, gridMeter.powerCalls, "no duplicate read on power error")
+		assert.Equal(t, 2, gridMeter.powersCalls)
+		assert.Equal(t, 2, gridMeter.currentsCalls)
+
+		// powers error: unsigned currents fallback (safe overestimate: max(20, 8, 4) = 20A)
+		gridMeter.powerErr = nil
+		gridMeter.powersErr = errors.New("powers failed")
+		site.update(nil)
+		assert.Equal(t, 4, gridMeter.powerCalls)
+		assert.Equal(t, 3, gridMeter.powersCalls)
+		assert.Equal(t, 3, gridMeter.currentsCalls)
+		assert.Equal(t, 20.0, c.GetMaxPhaseCurrent(), "unsigned fallback on powers error")
+
+		// currents ErrNotAvailable: no retry, no duplicate read, power still updates
+		gridMeter.powersErr = nil
+		gridMeter.power = 2500
+		gridMeter.currentsErr = api.ErrNotAvailable
+		site.update(nil)
+		assert.Equal(t, 5, gridMeter.powerCalls)
+		assert.Equal(t, 4, gridMeter.currentsCalls, "ErrNotAvailable must not retry or duplicate")
+		assert.Equal(t, 2500.0, c.GetChargePower())
+	})
+
+	t.Run("child circuit and separate meter", func(t *testing.T) {
+		gridMeter := &countingMeter{
+			power: 2300,
+			p1:    -500, p2: 1800, p3: 1000,
+			i1: 20, i2: 8, i3: 4,
+		}
+		otherMeter := &countingMeter{
+			power: 500,
+			p1:    500,
+			i1:    2,
+		}
+
+		root, err := circuit.New(util.NewLogger("root"), "root", 0, 0, nil, time.Minute)
+		require.NoError(t, err)
+		childGrid, err := circuit.New(util.NewLogger("grid"), "grid", 40, 5000, gridMeter, time.Minute)
+		require.NoError(t, err)
+		childOther, err := circuit.New(util.NewLogger("other"), "other", 40, 5000, otherMeter, time.Minute)
+		require.NoError(t, err)
+		root.RegisterChild(childGrid)
+		root.RegisterChild(childOther)
+
+		site := newSite(root, gridMeter)
+		site.update(nil)
+		site.update(nil)
+
+		assert.Equal(t, 2, gridMeter.powerCalls)
+		assert.Equal(t, 2, gridMeter.powersCalls)
+		assert.Equal(t, 2, gridMeter.currentsCalls)
+		assert.Equal(t, 2, otherMeter.powerCalls, "non-grid meter still read directly")
+		assert.Equal(t, 2, otherMeter.powersCalls)
+		assert.Equal(t, 2, otherMeter.currentsCalls)
+		assert.Equal(t, 2800.0, root.GetChargePower())
+		assert.Equal(t, 10.0, root.GetMaxPhaseCurrent())
 	})
 }

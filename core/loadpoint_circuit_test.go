@@ -46,7 +46,7 @@ func siteCycle(t *testing.T, c api.Circuit, lps ...*Loadpoint) {
 		loads = append(loads, lp)
 	}
 
-	require.NoError(t, c.Update(loads))
+	require.NoError(t, c.Update(loads, nil))
 }
 
 // a loadpoint that has been offered current but is not charging yet must not be
@@ -158,7 +158,7 @@ func TestSetLimitCircuitMeasuredPhases(t *testing.T) {
 			lp.chargeCurrents = tc.currents
 
 			lp.phasesFromChargeCurrents()
-			require.NoError(t, c.Update([]api.CircuitLoad{lp}))
+			require.NoError(t, c.Update([]api.CircuitLoad{lp}, nil))
 			require.NoError(t, lp.setLimit(16))
 		})
 	}

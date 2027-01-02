@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sync"
 	"time"
 
@@ -305,7 +306,32 @@ func (c *Circuit) overloadOnError(t time.Time, val *float64) {
 	}
 }
 
-func (c *Circuit) updateMeters() error {
+func (c *Circuit) updateMeters(grid *api.MeterReading) error {
+	if grid != nil && c.meter == grid.Meter {
+		if grid.Err != nil {
+			c.overloadOnError(c.powerUpdated, &c.power)
+			if _, ok := api.Cap[api.PhaseCurrents](c.meter); ok {
+				c.overloadOnError(c.currentUpdated, &c.current)
+			}
+			return fmt.Errorf("circuit power: %w", grid.Err)
+		}
+
+		c.power = grid.Power
+		c.powerUpdated = time.Now()
+
+		if _, ok := api.Cap[api.PhaseCurrents](c.meter); ok {
+			if len(grid.Currents) == 0 {
+				c.overloadOnError(c.currentUpdated, &c.current)
+				return fmt.Errorf("circuit currents: %w", api.ErrNotAvailable)
+			}
+
+			c.current = slices.Max(grid.Currents)
+			c.currentUpdated = time.Now()
+		}
+
+		return nil
+	}
+
 	if f, err := backoff.RetryWithData(c.meter.CurrentPower, modbus.Backoff()); err == nil {
 		c.power = f
 		c.powerUpdated = time.Now()
@@ -347,7 +373,7 @@ func (c *Circuit) updateMeters() error {
 	return nil
 }
 
-func (c *Circuit) Update(loadpoints []api.CircuitLoad) (err error) {
+func (c *Circuit) Update(loadpoints []api.CircuitLoad, grid *api.MeterReading) (err error) {
 	maxPower := c.GetMaxPower()
 	maxCurrent := c.GetMaxCurrent()
 
@@ -368,14 +394,14 @@ func (c *Circuit) Update(loadpoints []api.CircuitLoad) (err error) {
 	// update children depth-first, a failing child must not leave this circuit stale
 	var errs []error
 	for _, ch := range c.children {
-		if err := ch.Update(loadpoints); err != nil {
+		if err := ch.Update(loadpoints, grid); err != nil {
 			errs = append(errs, err)
 		}
 	}
 
 	// meter available
 	if c.meter != nil {
-		return errors.Join(append(errs, c.updateMeters())...)
+		return errors.Join(append(errs, c.updateMeters(grid))...)
 	}
 
 	// no meter available
