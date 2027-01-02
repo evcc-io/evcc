@@ -97,6 +97,10 @@ func NewRCTFromConfig(ctx context.Context, other map[string]any) (api.Meter, err
 		ExternalPower      bool
 		Cache              time.Duration
 	}{
+		batterySocLimits: batterySocLimits{
+			MinSoc: 20,
+			MaxSoc: 95,
+		},
 		batteryPowerLimits: batteryPowerLimits{
 			MaxChargePower:    10000,
 			MaxDischargePower: 10000,
@@ -189,31 +193,6 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 		// validate capacity configuration for dual battery setups
 		if capacity2 > 0 && capacity == 0 {
 			return nil, errors.New("missing first battery capacity")
-		}
-
-		// Read the limits before battery control can override them.
-		for _, limit := range []struct {
-			register rct.Identifier
-			percent  *float64
-			fallback float64
-		}{
-			{rct.BatterySoCTargetMin, &batterySocLimits.MinSoc, 20},
-			{rct.PowerMngSocMax, &batterySocLimits.MaxSoc, 95},
-		} {
-			if *limit.percent != 0 {
-				continue
-			}
-			if soc, err := m.queryFloat(limit.register); err != nil {
-				return nil, fmt.Errorf("read %v: %w", limit.register, err)
-			} else if math.IsNaN(soc) {
-				*limit.percent = limit.fallback
-			} else {
-				*limit.percent = soc * 100
-			}
-		}
-		minSoc, maxSoc := batterySocLimits.MinSoc, batterySocLimits.maxSoc()
-		if !(0 <= minSoc && minSoc < maxSoc && maxSoc <= 100) {
-			return nil, fmt.Errorf("invalid battery SoC limits: %g%% to %g%%", minSoc, maxSoc)
 		}
 
 		batterySoc := func() (float64, error) {
