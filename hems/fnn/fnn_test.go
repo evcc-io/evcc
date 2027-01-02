@@ -1,8 +1,11 @@
 package fnn
 
 import (
+	"errors"
 	"math"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db"
@@ -27,7 +30,7 @@ func boolG(v bool) func() (bool, error) {
 func TestCurtailmentNotConfigured(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 
-	fnn, err := NewFnn(&stubSite{}, 1e3, 1e3, nil, nil, nil, boolG(true), 0)
+	fnn, err := NewFnn(t.Context(), &stubSite{}, 1e3, 1e3, nil, nil, nil, boolG(true), 0)
 	require.NoError(t, err)
 
 	assert.Nil(t, fnn.CurtailedPercent())
@@ -41,7 +44,7 @@ func TestCurtailmentNotConfigured(t *testing.T) {
 // TestDimmingNotConfigured verifies that without W4 no dimming statement is
 // made, while curtailment via W3 remains available.
 func TestDimmingNotConfigured(t *testing.T) {
-	fnn, err := NewFnn(&stubSite{}, 0, 1e3, boolG(false), nil, nil, nil, 0)
+	fnn, err := NewFnn(t.Context(), &stubSite{}, 0, 1e3, boolG(false), nil, nil, nil, 0)
 	require.NoError(t, err)
 
 	assert.Nil(t, fnn.MaxConsumptionPower())
@@ -56,13 +59,13 @@ func TestDimmingNotConfigured(t *testing.T) {
 func TestProductionNominalMaxMissing(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 
-	_, err := NewFnn(&stubSite{}, 0, 0, boolG(false), boolG(false), nil, nil, 0)
+	_, err := NewFnn(t.Context(), &stubSite{}, 0, 0, boolG(false), boolG(false), nil, nil, 0)
 	assert.Error(t, err)
 
-	_, err = NewFnn(&stubSite{}, 0, 0, boolG(false), nil, boolG(false), nil, 0)
+	_, err = NewFnn(t.Context(), &stubSite{}, 0, 0, boolG(false), nil, boolG(false), nil, 0)
 	assert.Error(t, err)
 
-	fnn, err := NewFnn(&stubSite{}, 0, 0, boolG(true), nil, nil, nil, 0)
+	fnn, err := NewFnn(t.Context(), &stubSite{}, 0, 0, boolG(true), nil, nil, nil, 0)
 	require.NoError(t, err)
 	assert.Equal(t, new(0.0), fnn.MaxProductionPower())
 }
@@ -81,7 +84,7 @@ func TestCurtailmentWithoutW3(t *testing.T) {
 		{false, true, 30, 3e3},
 		{true, true, 30, 3e3},
 	} {
-		fnn, err := NewFnn(&stubSite{}, 0, 1e4, nil, boolG(tc.s1), boolG(tc.s2), nil, 0)
+		fnn, err := NewFnn(t.Context(), &stubSite{}, 0, 1e4, nil, boolG(tc.s1), boolG(tc.s2), nil, 0)
 		require.NoError(t, err)
 
 		assert.Equal(t, new(tc.percent), fnn.CurtailedPercent(), tc)
@@ -127,7 +130,7 @@ func TestProductionNominalMaxInvalid(t *testing.T) {
 		{math.Inf(1)},
 		{math.Inf(-1)},
 	} {
-		_, err := NewFnn(&stubSite{}, 0, tc.nominal, boolG(false), boolG(false), nil, nil, 0)
+		_, err := NewFnn(t.Context(), &stubSite{}, 0, tc.nominal, boolG(false), boolG(false), nil, nil, 0)
 		assert.Error(t, err, tc.nominal)
 
 		// the deprecated maxcurtailpower must not replace an invalid productionnominalmax
@@ -137,5 +140,108 @@ func TestProductionNominalMaxInvalid(t *testing.T) {
 			"s1":                   map[string]any{"source": "const", "value": false},
 		}, &stubSite{})
 		assert.Error(t, err, tc.nominal)
+	}
+}
+
+// relayG is a relay with controllable state
+type relayG struct {
+	active bool
+	err    error
+}
+
+func (r *relayG) get() (bool, error) { return r.active, r.err }
+
+// run is a single pass of the control loop
+func run(c *Fnn) error { return errors.Join(c.runCurtail(), c.runDim()) }
+
+// TestUnreadableOnStart verifies that unreadable relays do not fail the start:
+// the dim limit applies, curtailment makes no statement until W3 is read.
+func TestUnreadableOnStart(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+
+	w3, w4 := &relayG{err: errors.New("w3")}, &relayG{err: errors.New("w4")}
+
+	fnn, err := NewFnn(t.Context(), &stubSite{}, 4200, 1e4, w3.get, nil, nil, w4.get, 0)
+	require.NoError(t, err)
+
+	// the device test still reports the relay
+	assert.ErrorIs(t, fnn.Wait(t.Context()), w4.err)
+
+	assert.Equal(t, new(true), hems.Dimmed(fnn))
+	assert.Equal(t, new(4200.0), fnn.MaxConsumptionPower())
+	assert.Nil(t, fnn.CurtailedPercent())
+	assert.Nil(t, fnn.MaxProductionPower())
+
+	// the device test leaves no session behind, the control loop starts it
+	assert.Zero(t, fnn.smartgridConsumptionID)
+	assert.Error(t, run(fnn))
+	assert.NotZero(t, fnn.smartgridConsumptionID)
+	assert.Equal(t, new(4200.0), fnn.MaxConsumptionPower())
+	assert.Nil(t, fnn.CurtailedPercent())
+
+	w3.err, w4.err = nil, nil
+	require.NoError(t, run(fnn))
+
+	assert.Zero(t, fnn.smartgridConsumptionID)
+	assert.Equal(t, new(false), hems.Dimmed(fnn))
+	assert.Equal(t, new(100), fnn.CurtailedPercent())
+	assert.Equal(t, new(0.0), fnn.MaxProductionPower())
+}
+
+// TestCurtailUnreadableOnStart verifies that an unreadable W3 neither fails the
+// start nor dims, and that the device test reports it.
+func TestCurtailUnreadableOnStart(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+
+	w3 := &relayG{err: errors.New("w3")}
+
+	fnn, err := NewFnn(t.Context(), &stubSite{}, 4200, 1e4, w3.get, nil, nil, boolG(false), 0)
+	require.NoError(t, err)
+
+	assert.ErrorIs(t, fnn.Wait(t.Context()), w3.err)
+	assert.Equal(t, new(false), hems.Dimmed(fnn))
+	assert.Nil(t, fnn.CurtailedPercent())
+}
+
+// TestUnreadable verifies that relays which are no longer readable apply the dim
+// limit after the timeout, while curtailment keeps its level.
+func TestUnreadable(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+
+	for _, curtailed := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			w3, w4 := &relayG{active: curtailed}, new(relayG)
+
+			fnn, err := NewFnn(t.Context(), &stubSite{}, 4200, 1e4, w3.get, nil, nil, w4.get, 0)
+			require.NoError(t, err)
+			assert.NoError(t, fnn.Wait(t.Context()))
+
+			percent := fnn.CurtailedPercent()
+			w3.err, w4.err = errors.New("w3"), errors.New("w4")
+
+			assert.Error(t, run(fnn))
+			assert.Equal(t, new(false), hems.Dimmed(fnn))
+			assert.Equal(t, percent, fnn.CurtailedPercent())
+
+			// a reading restarts the timeout
+			time.Sleep(2 * time.Minute)
+			w4.err = nil
+			_ = run(fnn)
+			w4.err = errors.New("w4")
+
+			time.Sleep(2 * time.Minute)
+			assert.Error(t, run(fnn))
+			assert.Equal(t, new(false), hems.Dimmed(fnn))
+
+			time.Sleep(time.Second)
+			assert.Error(t, run(fnn))
+			assert.Equal(t, new(4200.0), fnn.MaxConsumptionPower())
+			assert.Equal(t, percent, fnn.CurtailedPercent())
+
+			w3.err, w4.err = nil, nil
+			require.NoError(t, run(fnn))
+			assert.Nil(t, fnn.MaxConsumptionPower())
+			assert.Equal(t, percent, fnn.CurtailedPercent())
+		})
 	}
 }

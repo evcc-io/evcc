@@ -179,6 +179,13 @@ func NewRCT(ctx context.Context, uri, usage string, batterySocLimits batterySocL
 	}
 
 	if usage == "pv" {
+		// The inverter's limit only applies to its own PV power.
+		if maxACPower == nil && !externalPower {
+			power, err := m.queryFloat(rct.InverterMaxACPowerW)
+			if err == nil && power > 0 && !math.IsInf(power, 0) {
+				maxACPower = func() float64 { return power }
+			}
+		}
 		implement.May(m, implement.MaxACPowerGetter(maxACPower))
 	}
 

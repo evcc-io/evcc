@@ -50,7 +50,7 @@ func NewMqttPluginFromConfig(ctx context.Context, other map[string]any) (Plugin,
 		return nil, err
 	}
 
-	m := NewMqtt(log, client, cc.Topic, cc.Timeout).WithContext(ctx).WithScale(cc.Scale).WithPayload(cc.Payload)
+	m := NewMqtt(ctx, log, client, cc.Topic, cc.Timeout).WithScale(cc.Scale).WithPayload(cc.Payload)
 	if cc.Retained {
 		m = m.WithRetained()
 	}
@@ -63,10 +63,10 @@ func NewMqttPluginFromConfig(ctx context.Context, other map[string]any) (Plugin,
 	return m, err
 }
 
-// NewMqtt creates mqtt provider for given topic
-func NewMqtt(log *util.Logger, client *mqtt.Client, topic string, timeout time.Duration) *Mqtt {
+// NewMqtt creates mqtt provider for given topic. It stops listening when ctx is done
+func NewMqtt(ctx context.Context, log *util.Logger, client *mqtt.Client, topic string, timeout time.Duration) *Mqtt {
 	m := &Mqtt{
-		ctx:     context.Background(),
+		ctx:     ctx,
 		log:     log,
 		client:  client,
 		topic:   topic,
@@ -75,12 +75,6 @@ func NewMqtt(log *util.Logger, client *mqtt.Client, topic string, timeout time.D
 
 	m.getter = defaultGetters(m, 1)
 
-	return m
-}
-
-// WithContext sets a context that can cancel the blocking first-read wait
-func (m *Mqtt) WithContext(ctx context.Context) *Mqtt {
-	m.ctx = ctx
 	return m
 }
 
@@ -117,7 +111,7 @@ func (m *Mqtt) newReceiver() (*msgHandler, error) {
 		val:      util.NewMonitor[string](m.timeout),
 	}
 
-	err := m.client.Listen(m.topic, h.receive)
+	err := m.client.Listen(m.ctx, m.topic, h.receive)
 
 	// without timeout, wait briefly for a retained message- it arrives right after suback
 	if err == nil && m.timeout == 0 {

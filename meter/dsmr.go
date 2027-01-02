@@ -42,9 +42,10 @@ var (
 	powerExportObis = []string{obis.PowerExportL1, obis.PowerExportL2, obis.PowerExportL3}
 )
 
-// objectRegexp matches a DSMR P1 object: OBIS reduced ID-code
-// and its first value group, e.g. `1-0:1.7.0(00.330*kW)`.
-var objectRegexp = regexp.MustCompile(`([0-9]+-[0-9]+:[0-9]+\.[0-9]+\.[0-9]+)\(([^)]*)\)`)
+// objectRegexp matches a DSMR P1 object: OBIS reduced ID-code and its value group,
+// e.g. `1-0:1.7.0(00.330*kW)`. A leading timestamp group is skipped,
+// e.g. `1-0:1.6.0(200509134558S)(02.589*kW)`.
+var objectRegexp = regexp.MustCompile(`([0-9]+-[0-9]+:[0-9]+\.[0-9]+\.[0-9]+)(?:\([0-9]+[SW]\))?\(([^)]*)\)`)
 
 func init() {
 	registry.AddCtx("dsmr", NewDsmrFromConfig)
@@ -78,6 +79,7 @@ func NewDsmr(ctx context.Context, uri string, timeout time.Duration) (api.Meter,
 	}
 
 	m.decorateEnergy()
+	m.decoratePeakPower()
 	m.decorateCurrents()
 	m.decorateVoltages()
 	m.decoratePowers()
@@ -297,6 +299,24 @@ func (m *Dsmr) decorateEnergy() {
 
 	if fn := m.energyFunc(obis.EnergyExport, obis.EnergyExportT1, obis.EnergyExportT2); fn != nil {
 		implement.Has(m, implement.MeterReturnEnergy(fn))
+	}
+}
+
+// decoratePeakPower registers MeterPeakPower and MeterDemandPower when the meter reports
+// the month's peak demand and the demand of the running interval
+func (m *Dsmr) decoratePeakPower() {
+	if m.hasObis(obis.PowerImportDemand) {
+		implement.Has(m, implement.MeterDemandPower(func() (float64, error) {
+			res, err := m.get(obis.PowerImportDemand)
+			return res * 1e3, err
+		}))
+	}
+
+	if m.hasObis(obis.PowerImportDemandMax) {
+		implement.Has(m, implement.MeterPeakPower(func() (float64, error) {
+			res, err := m.get(obis.PowerImportDemandMax)
+			return res * 1e3, err
+		}))
 	}
 }
 

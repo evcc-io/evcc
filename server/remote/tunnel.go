@@ -31,7 +31,7 @@ type Tunnel struct {
 	authenticate  func(user, pass string) bool
 	trackActivity func(username string, active bool)
 	log           *util.Logger
-	cancel        func()
+	cancel        context.CancelFunc
 	onStateChange func()
 	rateLimiter   *authRateLimiter
 

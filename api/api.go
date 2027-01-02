@@ -25,6 +25,16 @@ type MeterReturnEnergy interface {
 	ReturnEnergy() (float64, error)
 }
 
+// MeterDemandPower provides the energy imported in the running 15min interval as average power of the whole interval in W
+type MeterDemandPower interface {
+	DemandPower() (float64, error)
+}
+
+// MeterPeakPower provides the month's highest 15min average import power in W
+type MeterPeakPower interface {
+	PeakPower() (float64, error)
+}
+
 // PhaseCurrents provides per-phase current A
 type PhaseCurrents interface {
 	Currents() (float64, float64, float64, error)

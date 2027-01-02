@@ -16,7 +16,7 @@ func TestFilterConfigurableCurtailers(t *testing.T) {
 	conf := &config.Config{ID: 1}
 
 	var m api.Curtailer = &curtailableMeter{}
-	dev := config.NewConfigurableDevice(conf, m)
+	dev := config.NewConfigurableDevice(conf, m, nil)
 	require.NoError(t, config.Curtailers().Add(dev))
 	t.Cleanup(func() { _ = config.Curtailers().Delete(name) })
 

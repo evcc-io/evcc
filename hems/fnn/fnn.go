@@ -79,10 +79,10 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*F
 		productionNominalMax = math.Abs(cc.ProductionNominalMax)
 	}
 
-	return NewFnn(site, math.Abs(cc.MaxDimPower), productionNominalMax, w3G, s1G, s2G, w4G, cc.Interval)
+	return NewFnn(ctx, site, math.Abs(cc.MaxDimPower), productionNominalMax, w3G, s1G, s2G, w4G, cc.Interval)
 }
 
-func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, s2G, w4G func() (bool, error), interval time.Duration) (*Fnn, error) {
+func NewFnn(ctx context.Context, site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, s2G, w4G func() (bool, error), interval time.Duration) (*Fnn, error) {
 	if w4G != nil && maxDimPower == 0 {
 		return nil, errors.New("cannot have w4 without power limit")
 	}
@@ -96,6 +96,7 @@ func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, 
 	}
 
 	c := &Fnn{
+		ctx:                  ctx,
 		log:                  util.NewLogger("fnn"),
 		site:                 site,
 		maxDimPower:          maxDimPower,
@@ -104,16 +105,15 @@ func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, 
 		s2:                   s2G,
 		w3:                   w3G,
 		w4:                   w4G,
-		productionPercent:    100,
+		dim:                  util.NewValue[bool](2 * time.Minute), // as the missing heartbeat of the EEBus HEMS
+		consumptionLimit:     &maxDimPower,                         // applies until W4 is read
 		interval:             interval,
 	}
 
-	// read the relays once synchronously so limits are valid as soon as NewFnn returns
-	if err := c.runCurtail(); err != nil {
-		return nil, err
-	}
-	if err := c.runDim(); err != nil {
-		return nil, err
+	// read the relays once so limits are valid as soon as NewFnn returns,
+	// unreadable ones don't fail the start
+	if err := c.Wait(ctx); err != nil {
+		c.log.ERROR.Println(err)
 	}
 
 	return c, nil
@@ -122,12 +122,14 @@ func NewFnn(site site.API, maxDimPower, productionNominalMax float64, w3G, s1G, 
 // Fnn implements the FNN HEMS logic for curtailment and dimming.
 type Fnn struct {
 	mu  sync.Mutex
+	ctx context.Context
 	log *util.Logger
 
-	site        site.API
-	s1, s2, w3  func() (bool, error)
-	w4          func() (bool, error)
-	publishFunc func()
+	site           site.API
+	s1, s2, w3, w4 func() (bool, error)
+	dim            *util.Value[bool] // last W4 reading
+	failsafe       bool
+	publishFunc    func()
 
 	maxDimPower          float64
 	productionNominalMax float64
@@ -136,7 +138,7 @@ type Fnn struct {
 	smartgridProductionID  uint
 
 	consumptionLimit  *float64
-	productionPercent int // allowed feed-in percent (0..100), 100 = uncurtailed
+	productionPercent *int // allowed feed-in percent (0..100), 100 = uncurtailed, nil = not configured or not read yet
 
 	interval time.Duration
 }
@@ -147,9 +149,19 @@ func (c *Fnn) SetUpdated(f func()) {
 	c.publishFunc = f
 }
 
+// Wait reads the relays once, on start and to report them to the device test.
+// The first error ends the pass since a first read may block until its timeout.
+func (c *Fnn) Wait(context.Context) error {
+	if err := c.readDim(); err != nil {
+		return err
+	}
+
+	return errors.Join(c.applyDim(), c.runCurtail())
+}
+
 // Run starts the FNN control loop. NewFnn already ran the first pass.
 func (c *Fnn) Run() {
-	for range time.Tick(c.interval) {
+	for range util.WaitTicks(c.ctx, c.interval) {
 		if err := c.runCurtail(); err != nil {
 			c.log.ERROR.Println(err)
 		}
@@ -170,7 +182,7 @@ func (c *Fnn) curtailConfigured() bool {
 }
 
 // runCurtail applies the lowest active level of W3, S2 and S1.
-// No-op if no curtail input is configured.
+// No-op if no curtail input is configured. The previous level is retained if reading fails.
 func (c *Fnn) runCurtail() error {
 	if !c.curtailConfigured() {
 		return nil
@@ -207,17 +219,42 @@ func (c *Fnn) runCurtail() error {
 // runDim evaluates the dimming rule and applies the dim limit.
 // No-op if dim input is not configured.
 func (c *Fnn) runDim() error {
+	return errors.Join(c.readDim(), c.applyDim())
+}
+
+// readDim updates the last W4 reading.
+func (c *Fnn) readDim() error {
 	if c.w4 == nil {
 		return nil
 	}
 
 	active, err := c.w4()
-	if err != nil {
-		return err
+	if err == nil {
+		c.dim.Set(active)
+	}
+
+	return err
+}
+
+// applyDim applies the last W4 reading, or the dim limit as failsafe once it has expired.
+func (c *Fnn) applyDim() error {
+	if c.w4 == nil {
+		return nil
+	}
+
+	active, err := c.dim.Get()
+
+	if expired := err != nil; expired != c.failsafe {
+		c.failsafe = expired
+		if expired {
+			c.log.WARN.Println("w4 not readable- entering failsafe mode")
+		} else {
+			c.log.DEBUG.Println("w4 readable- leaving failsafe mode")
+		}
 	}
 
 	limit := 0.0
-	if active {
+	if active || c.failsafe {
 		limit = c.maxDimPower
 	}
 
@@ -230,7 +267,7 @@ func (c *Fnn) setProductionLimit(percent int) error {
 	defer c.mu.Unlock()
 
 	active := percent < 100
-	c.productionPercent = percent
+	c.productionPercent = &percent
 
 	limit := 0.0
 	if active {
@@ -266,14 +303,10 @@ var _ api.HEMS = (*Fnn)(nil)
 
 // CurtailedPercent implements api.HEMS, returning the allowed production percent.
 func (c *Fnn) CurtailedPercent() *int {
-	if !c.curtailConfigured() {
-		return nil
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	return new(c.productionPercent)
+	return c.productionPercent
 }
 
 // Dimmed implements api.HEMS.
@@ -303,15 +336,14 @@ func (c *Fnn) MaxConsumptionPower() *float64 {
 
 // MaxProductionPower implements api.HEMS.
 func (c *Fnn) MaxProductionPower() *float64 {
-	if !c.curtailConfigured() {
+	percent := c.CurtailedPercent()
+	if percent == nil {
 		return nil
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.productionPercent >= 100 {
+	if *percent >= 100 {
 		return new(0.0)
 	}
 
-	return new(float64(c.productionPercent) / 100 * c.productionNominalMax)
+	return new(float64(*percent) / 100 * c.productionNominalMax)
 }

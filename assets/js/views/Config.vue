@@ -159,9 +159,11 @@
 							:editable="!!curtailer.id"
 							:error="hasDeviceError('curtailer', curtailer.name)"
 							:badge="!!curtailer.deprecated"
+							:disabled="!!curtailer.deviceDisable"
 							:banner="curtailmentBanner('curtailer', curtailer.name)"
 							data-testid="curtailer"
 							@edit="openModal('curtailer', { id: curtailer.id })"
+							@enable="handleDisable('curtailer', curtailer.id, false)"
 						>
 							<template #icon>
 								<CurtailIcon />
@@ -610,7 +612,10 @@
 					@changed="messengerChanged"
 					@disable="({ id, disable }) => handleDisable('messenger', id, disable)"
 				/>
-				<CurtailerModal @changed="curtailerChanged" />
+				<CurtailerModal
+					@changed="curtailerChanged"
+					@disable="({ id, disable }) => handleDisable('curtailer', id, disable)"
+				/>
 				<TariffsLegacyModal @changed="loadDirty" />
 				<TariffModal
 					:currency="currency"
@@ -1601,6 +1606,7 @@ export default defineComponent({
 				tempsensor: () => this.tempSensorChanged(),
 				loadpoint: () => this.loadpointChanged(),
 				messenger: () => this.messengerChanged(),
+				curtailer: () => this.curtailerChanged({ action: "updated" }),
 			};
 			try {
 				if (deviceClass === "loadpoint") {

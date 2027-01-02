@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -17,6 +18,7 @@ type Operation string
 const (
 	OpAdd    Operation = "add"
 	OpDelete Operation = "del"
+	OpUpdate Operation = "update" // dev carries the replaced instance, read the current one by name
 )
 
 var ErrNotFound = errors.New("not found")
@@ -32,7 +34,8 @@ func (cp *handler[T]) Devices() []Device[T] {
 	cp.mu.RLock()
 	defer cp.mu.RUnlock()
 
-	return cp.devices
+	// Delete shifts the slice in place
+	return slices.Clone(cp.devices)
 }
 
 // Add adds device and config

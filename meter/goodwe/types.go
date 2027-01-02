@@ -9,7 +9,7 @@ import (
 type Server struct {
 	log       *util.Logger
 	conn      *net.UDPConn
-	inverters map[string]*util.Monitor[Inverter]
+	inverters map[string]*inverter
 }
 
 type Inverter struct {
@@ -17,4 +17,10 @@ type Inverter struct {
 	NetPower     float64
 	BatteryPower float64
 	Soc          float64
+}
+
+// inverter is shared by all meters using the same address
+type inverter struct {
+	monitor *util.Monitor[Inverter]
+	users   int
 }
