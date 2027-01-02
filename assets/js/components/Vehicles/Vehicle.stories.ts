@@ -1,4 +1,4 @@
-import { ALWAYS_CHARGE, CHARGE_MODE } from "@/types/evcc";
+import { ALWAYS_CHARGE, CHARGE_MODE, CURRENCY } from "@/types/evcc";
 import Vehicle from "./Vehicle.vue";
 import type { Meta, StoryFn } from "@storybook/vue3";
 
@@ -259,7 +259,7 @@ SuggestionCombination.args = {
   enabled: true,
   charging: true,
   suggestion: { action: "stop", actionable: true },
-  currency: "EUR",
+  currency: CURRENCY.EUR,
   tariffGrid: 0.32,
   smartCostLimit: 0.12,
   smartCostType: "price",
@@ -287,5 +287,8 @@ PvDisableTimer.args = {
 export const VehicleSwitch = Template.bind({});
 VehicleSwitch.args = {
   ...baseState,
-  vehicles: ["Blauer e-Golf", "Weißes Model 3"],
+  vehicles: [
+    { ...baseState.vehicle, name: "golf", title: "Blauer e-Golf" },
+    { ...baseState.vehicle, name: "model3", title: "Weißes Model 3" },
+  ],
 };
