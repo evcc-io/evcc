@@ -70,6 +70,19 @@ func TestInstanceParallelProbes(t *testing.T) {
 	require.NotContains(t, res, "power", "blocking getter must be abandoned")
 }
 
+type peakMeter struct{}
+
+func (m peakMeter) DemandPower() (float64, error) { return 381, nil }
+
+func (m peakMeter) PeakPower() (float64, error) { return 2589, nil }
+
+func TestInstanceGridPeak(t *testing.T) {
+	require.Equal(t, map[string]testResult{
+		"demandPower": {Value: 381.0},
+		"peakPower":   {Value: 2589.0},
+	}, testInstance(t.Context(), peakMeter{}))
+}
+
 // asleepVehicle returns api.ErrAsleep from its getters.
 type asleepVehicle struct{}
 
@@ -102,6 +115,18 @@ func TestInstanceRatings(t *testing.T) {
 
 	// unknown ratings must not fail validation
 	require.Empty(t, testInstance(t.Context(), ratedMeter{limitsErr: errors.New("no value")}))
+}
+
+type failingTariff struct{}
+
+func (t failingTariff) Rates() (api.Rates, error) { return nil, errors.New("connection refused") }
+
+func (t failingTariff) Type() api.TariffType { return api.TariffTypePriceDynamic }
+
+func TestInstanceTariffError(t *testing.T) {
+	require.Equal(t, map[string]testResult{
+		"price": {Error: "connection refused"},
+	}, testInstance(t.Context(), failingTariff{}))
 }
 
 func TestInstanceAsleep(t *testing.T) {

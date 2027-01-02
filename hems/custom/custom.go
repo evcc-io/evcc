@@ -23,6 +23,7 @@ func init() {
 // Custom implements a plugin-configurable HEMS.
 type Custom struct {
 	mu  sync.Mutex
+	ctx context.Context
 	log *util.Logger
 
 	site        site.API
@@ -68,11 +69,11 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*C
 		return nil, fmt.Errorf("curtailed percent: %w", err)
 	}
 
-	return NewCustom(site, maxConsumptionPowerG, curtailedPercentG, math.Abs(cc.ProductionNominalMax), cc.Interval)
+	return NewCustom(ctx, site, maxConsumptionPowerG, curtailedPercentG, math.Abs(cc.ProductionNominalMax), cc.Interval)
 }
 
 // NewCustom creates a custom HEMS.
-func NewCustom(site site.API, maxConsumptionPower func() (float64, error), curtailedPercent func() (int64, error), productionNominalMax float64, interval time.Duration) (*Custom, error) {
+func NewCustom(ctx context.Context, site site.API, maxConsumptionPower func() (float64, error), curtailedPercent func() (int64, error), productionNominalMax float64, interval time.Duration) (*Custom, error) {
 	if maxConsumptionPower == nil && curtailedPercent == nil {
 		return nil, errors.New("must have either maxconsumptionpower or curtailedpercent")
 	}
@@ -82,6 +83,7 @@ func NewCustom(site site.API, maxConsumptionPower func() (float64, error), curta
 	}
 
 	c := &Custom{
+		ctx:                  ctx,
 		log:                  util.NewLogger("custom"),
 		site:                 site,
 		maxConsumptionPower:  maxConsumptionPower,
@@ -115,7 +117,7 @@ func (c *Custom) Wait(context.Context) error {
 
 // Run starts the control loop. NewCustom already ran the first pass.
 func (c *Custom) Run() {
-	for range time.Tick(c.interval) {
+	for range util.WaitTicks(c.ctx, c.interval) {
 		if err := c.run(); err != nil {
 			c.log.ERROR.Println(err)
 		}

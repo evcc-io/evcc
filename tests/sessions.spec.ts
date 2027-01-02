@@ -457,25 +457,29 @@ test.describe("session details", async () => {
     await page.goto("/#/sessions?year=2023&month=5");
     await page.getByTestId("sessions-entry").nth(0).click();
     const modal = page.getByTestId("session-details");
+    const entry = page.getByTestId("sessions-entry").nth(0);
     await expectModalVisible(modal);
 
     // select guest vehicle
     await modal.getByLabel("Vehicle").selectOption("Guest vehicle");
+    await expect(entry).not.toContainText("Model 3");
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
-    page.reload();
+    await page.reload();
     await page.getByTestId("sessions-entry").nth(0).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Vehicle")).toHaveValue("");
 
     // edit carport and select known vehicle
     await modal.getByLabel("Charging point").selectOption("Carport");
+    await expect(entry).toContainText("Carport");
     await modal.getByLabel("Vehicle").selectOption("blauer e-Golf");
+    await expect(entry).toContainText("blauer e-Golf");
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
-    page.reload();
+    await page.reload();
     await page.getByTestId("sessions-entry").nth(0).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Charging point")).toHaveValue("Carport");
@@ -508,7 +512,7 @@ test.describe("session details", async () => {
 
     // item removed
     await expect(page.getByTestId("sessions-entry")).toHaveCount(3);
-    page.reload();
+    await page.reload();
     await expect(page.getByTestId("sessions-entry")).toHaveCount(3);
   });
 });

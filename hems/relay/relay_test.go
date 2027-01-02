@@ -37,7 +37,7 @@ func TestCurtailmentNotConfigured(t *testing.T) {
 
 func TestInvalidPowerLimit(t *testing.T) {
 	for _, maxPower := range []float64{0, -4200, math.NaN(), math.Inf(1)} {
-		_, err := NewRelay(nil, nil, nil, maxPower, 0)
+		_, err := NewRelay(t.Context(), nil, nil, nil, maxPower, 0)
 		assert.Error(t, err)
 	}
 }
@@ -57,7 +57,7 @@ func TestUnreadableOnStart(t *testing.T) {
 	var passthrough []bool
 	readErr := errors.New("unreadable")
 
-	c, err := NewRelay(&stubSite{}, func() (bool, error) {
+	c, err := NewRelay(t.Context(), &stubSite{}, func() (bool, error) {
 		return false, readErr
 	}, func(dim bool) error {
 		passthrough = append(passthrough, dim)
@@ -92,7 +92,7 @@ func TestUnreadable(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			var readErr error
 
-			c, err := NewRelay(&stubSite{}, func() (bool, error) { return active, readErr }, nil, 4200, 0)
+			c, err := NewRelay(t.Context(), &stubSite{}, func() (bool, error) { return active, readErr }, nil, 4200, 0)
 			require.NoError(t, err)
 			assert.NoError(t, c.Wait(t.Context()))
 

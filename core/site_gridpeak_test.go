@@ -2,6 +2,7 @@ package core
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/benbjohnson/clock"
@@ -11,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/db"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -83,4 +85,47 @@ func TestGridPeakTarget(t *testing.T) {
 	require.NoError(t, site.SetGridPeakBaseline(0))
 	site.updateGridPeak()
 	assert.Equal(t, 0.0, site.GetGridPeakTarget())
+}
+
+type peakMeter struct {
+	api.Meter
+	peak, demand float64
+}
+
+func (m *peakMeter) DemandPower() (float64, error) {
+	return m.demand, nil
+}
+
+func (m *peakMeter) PeakPower() (float64, error) {
+	return m.peak, nil
+}
+
+func TestGridPeakFromMeter(t *testing.T) {
+	t.Cleanup(func() {
+		_ = settings.Delete(keys.GridPeakBaseline)
+	})
+
+	meter := &peakMeter{peak: 5000}
+	site := &Site{
+		log:       util.NewLogger("foo"),
+		gridMeter: config.NewStaticDevice(config.Named{Name: "grid"}, api.Meter(meter)),
+	}
+
+	require.NoError(t, site.SetGridPeakBaseline(4000))
+	site.updateGridPeak()
+	assert.Equal(t, 5000.0, site.GetGridPeakTarget())
+	assert.Equal(t, 5000.0, site.getGridPeakLimit(), "unused slot")
+
+	// the clock starts at a slot boundary
+	synctest.Test(t, func(t *testing.T) {
+		meter.demand = 5000
+		site.updateGridPeak()
+		assert.Equal(t, 5000.0, site.getGridPeakLimit(), "demand of the previous slot")
+
+		// the running slot has imported the target's energy already
+		time.Sleep(time.Minute)
+		site.updateGridPeak()
+		assert.Equal(t, 5000.0, site.GetGridPeakTarget())
+		assert.Equal(t, 1.0, site.getGridPeakLimit(), "exhausted slot")
+	})
 }

@@ -27,9 +27,9 @@ test.describe("loadpoint", async () => {
   test("change limit in 1° steps", async ({ page }) => {
     const lp = page.getByTestId("loadpoint").first();
     await lp.getByTestId("limit-soc").getByRole("combobox").selectOption("69.0°C");
-    await expect(lp.getByTestId("limit-soc")).toContainText("69.0°C");
+    await expect(lp.getByTestId("limit-soc-value")).toHaveText("69.0°C");
     await page.reload();
-    await expect(lp.getByTestId("limit-soc")).toContainText("69.0°C");
+    await expect(lp.getByTestId("limit-soc-value")).toHaveText("69.0°C");
   });
 });
 

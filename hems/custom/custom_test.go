@@ -82,10 +82,10 @@ func TestInvalidPluginValues(t *testing.T) {
 }
 
 func TestConfigValidation(t *testing.T) {
-	_, err := NewCustom(nil, nil, nil, 0, 0)
+	_, err := NewCustom(t.Context(), nil, nil, nil, 0, 0)
 	assert.Error(t, err)
 
-	_, err = NewCustom(nil, nil, func() (int64, error) { return 100, nil }, 0, 0)
+	_, err = NewCustom(t.Context(), nil, nil, func() (int64, error) { return 100, nil }, 0, 0)
 	assert.Error(t, err)
 }
 
@@ -96,7 +96,7 @@ func TestUnreadableOnStart(t *testing.T) {
 
 	dimErr, curtailErr := errors.New("dim"), errors.New("curtail")
 
-	c, err := NewCustom(&stubSite{}, func() (float64, error) {
+	c, err := NewCustom(t.Context(), &stubSite{}, func() (float64, error) {
 		return 4200, dimErr
 	}, func() (int64, error) {
 		return 60, curtailErr
@@ -126,7 +126,7 @@ func TestUnreadableOnStart(t *testing.T) {
 func TestReadableOnStart(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 
-	c, err := NewCustom(&stubSite{}, func() (float64, error) {
+	c, err := NewCustom(t.Context(), &stubSite{}, func() (float64, error) {
 		return 4200, nil
 	}, func() (int64, error) {
 		return 60, nil

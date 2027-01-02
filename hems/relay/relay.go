@@ -22,6 +22,7 @@ func init() {
 
 type Relay struct {
 	mu  sync.Mutex
+	ctx context.Context
 	log *util.Logger
 
 	site        site.API
@@ -64,12 +65,13 @@ func NewFromConfig(ctx context.Context, other map[string]any, site site.API) (*R
 		return nil, err
 	}
 
-	return NewRelay(site, limitG, passthroughS, cc.MaxPower, cc.Interval)
+	return NewRelay(ctx, site, limitG, passthroughS, cc.MaxPower, cc.Interval)
 }
 
 // NewRelay creates Relay HEMS
-func NewRelay(site site.API, w1 func() (bool, error), passthrough func(bool) error, maxPower float64, interval time.Duration) (*Relay, error) {
+func NewRelay(ctx context.Context, site site.API, w1 func() (bool, error), passthrough func(bool) error, maxPower float64, interval time.Duration) (*Relay, error) {
 	c := &Relay{
+		ctx:         ctx,
 		log:         util.NewLogger("relay"),
 		site:        site,
 		passthrough: passthrough,
@@ -112,7 +114,7 @@ func (c *Relay) Wait(context.Context) error {
 
 // Run starts the relay control loop. NewRelay already ran the first pass.
 func (c *Relay) Run() {
-	for range time.Tick(c.interval) {
+	for range util.WaitTicks(c.ctx, c.interval) {
 		if err := c.run(); err != nil {
 			c.log.ERROR.Println(err)
 		}

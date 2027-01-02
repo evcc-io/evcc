@@ -136,6 +136,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Use `context.Context` for I/O, long-running, or cancelable operations
 - Organize code into logical packages with clear responsibilities
 - Prefer composition over inheritance, minimize external dependencies
+- Avoid additional state. Before adding a struct field, flag or cache, check whether the value can be derived from state that already exists. Add state only when the functionality cannot work without it
 - Navigate Go symbols with go-to-definition and find-references rather than text search; reserve text search for comments and string literals
 
 ### File Patterns
@@ -160,6 +161,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Use `testing` package with `testify/assert` and `testify/require`
 - Table-driven tests with struct definitions for multiple cases
 - Use `gomock` for interface mocking, `go:generate mockgen` for generation
+- Reuse existing test helpers in the package (e.g. `meterlessLoadpoint`, `expectVehiclePublish` in `core`) before writing new setup or mocks
 - Test both success and failure scenarios, use `require` for setup, `assert` for tests
 - Use `go:generate` for code generation, regenerate after interface/enum changes
 - Never manually edit generated files

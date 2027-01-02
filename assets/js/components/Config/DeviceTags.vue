@@ -234,6 +234,8 @@ export default {
 				case "maxACPower":
 				case "maxChargePower":
 				case "maxDischargePower":
+				case "demandPower":
+				case "peakPower":
 				case "solarForecast":
 				case "dimLimit":
 				case "curtailLimit":

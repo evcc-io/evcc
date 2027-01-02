@@ -5,8 +5,8 @@ products:
 requirements:
   evcc: ["skiptest"]
   description:
-    en: Current energy prices in Belgium. Prices include energy tax and provider charge by default. When 'tax' or 'charges' are configured, the included amounts are automatically subtracted to avoid double-counting.
-    de: Aktuelle Energiepreise in Belgien. Preise enthalten standardmäßig Energiesteuer und Anbietergebühr. Wenn 'tax' oder 'charges' konfiguriert sind, werden die enthaltenen Beträge automatisch abgezogen, um Doppelzählungen zu vermeiden.
+    en: Current energy prices in Belgium. Prices include energy tax and provider charge by default. When 'tax' or 'charges' are configured, the included amounts are automatically subtracted to avoid double-counting. Set 'grid-operator' to add the grid fee.
+    de: Aktuelle Energiepreise in Belgien. Preise enthalten standardmäßig Energiesteuer und Anbietergebühr. Wenn 'tax' oder 'charges' konfiguriert sind, werden die enthaltenen Beträge automatisch abgezogen, um Doppelzählungen zu vermeiden. Mit 'grid-operator' wird das Netzentgelt hinzugefügt.
 group: price
 countries: ["BE"]
 protocols: [http]
@@ -34,6 +34,44 @@ params:
     choice: ["hourly", "quarterly"]
     default: quarterly
     required: true
+  - name: grid-operator
+    description:
+      en: Grid operator
+      de: Netzbetreiber
+    help:
+      en: Adds the grid fee to the price. Flanders ("fluvius-*", one of 8 former zones), Brussels ("sibelga"), Wallonia ("aieg", "aiesh", "ores", "resa", "rew"). Leave unset for the price without network costs.
+      de: Fügt das Netzentgelt zum Preis hinzu. Flandern ("fluvius-*", eine von 8 früheren Zonen), Brüssel ("sibelga"), Wallonien ("aieg", "aiesh", "ores", "resa", "rew"). Leer lassen für den Preis ohne Netzkosten.
+    type: choice
+    choice:
+      [
+        "fluvius-antwerpen",
+        "fluvius-halle-vilvoorde",
+        "fluvius-imewo",
+        "fluvius-kempen",
+        "fluvius-limburg",
+        "fluvius-midden-vlaanderen",
+        "fluvius-west",
+        "fluvius-zenne-dijle",
+        "aieg",
+        "aiesh",
+        "ores",
+        "resa",
+        "rew",
+        "sibelga",
+      ]
+    default: ""
+    advanced: true
+  - name: grid-tariff
+    description:
+      en: Grid fee tariff
+      de: Netzentgelttarif
+    help:
+      en: Only "aieg", "aiesh", "ores", "resa" and "rew" offer "impact", and Fluvius zones offer "single" only. An unsupported combination is sent as "single" instead of failing the request.
+      de: Nur "aieg", "aiesh", "ores", "resa" und "rew" bieten "impact" an, Fluvius-Zonen nur "single". Eine nicht unterstützte Kombination wird als "single" gesendet, statt die Anfrage fehlschlagen zu lassen.
+    type: choice
+    choice: ["single", "dual", "impact"]
+    default: single
+    advanced: true
   - preset: tariff-base
   - name: interval
     default: 1h
@@ -43,16 +81,15 @@ render: |
   {{ include "base" . }}
   forecast:
     source: http
-    uri: https://epexprijzen.be/api/v1/prices/{{ .provider }}/{{ index . "price-interval" }}?region={{ .region }}
+    uri: https://api.epexprijzen.be/v2/prices/{{ .provider }}/{{ index . "price-interval" }}?region={{ .region }}{{ $op := index . "grid-operator" }}{{ if $op }}&grid_operator={{ $op }}{{ $tariff := index . "grid-tariff" }}{{ if and $tariff (ne $tariff "single") (not (hasPrefix "fluvius-" $op)) (not (and (eq $op "sibelga") (eq $tariff "impact"))) }}&grid_tariff={{ $tariff }}{{ end }}{{ end }}
     jq: |
       . as $root |
       ({{ if index . "tax" }}($root.energy_tax // 0){{ else }}0{{ end }}) as $energy_tax |
       ({{ if index . "charges" }}($root.provider_charge // 0){{ else }}0{{ end }}) as $provider_charge |
-      ($root.today // []) + ($root.tomorrow // []) |
-      map({
-        "start": (.t | strptime("%Y-%m-%dT%H:%M:%S%z") | strftime("%Y-%m-%dT%H:%M:%SZ")),
-        "end": (.t | strptime("%Y-%m-%dT%H:%M:%S%z") | mktime + {{ if eq (index . "price-interval") "hourly" }}3600{{ else }}900{{ end }} | strftime("%Y-%m-%dT%H:%M:%SZ")),
-        "value": (.price - $energy_tax - $provider_charge)
-      }) | tostring
+      ({{ if index . "tax" }}($root.tomorrow_energy_tax // 0){{ else }}0{{ end }}) as $tomorrow_energy_tax |
+      ({{ if index . "charges" }}($root.tomorrow_provider_charge // 0){{ else }}0{{ end }}) as $tomorrow_provider_charge |
+      (($root.today // []) | map({start, end, "value": (.price - $energy_tax - $provider_charge)})) as $today |
+      (($root.tomorrow // []) | map({start, end, "value": (.price - $tomorrow_energy_tax - $tomorrow_provider_charge)})) as $tomorrow |
+      ($today + $tomorrow) | tostring
     cache: 1h
   interval: {{ .interval }}

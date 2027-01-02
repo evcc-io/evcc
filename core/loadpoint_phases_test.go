@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/grid"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -162,6 +164,67 @@ func TestMinActivePhases(t *testing.T) {
 			require.Equal(t, expectedPhases, lp.minActivePhases(), "expected min active phases")
 			ctrl.Finish()
 		}
+	}
+}
+
+// a 2p/3p guest scaled down to 1p in pv mode must be able to scale up again
+func TestObservedPhases(t *testing.T) {
+	for phases, currents := range map[int][]float64{
+		2: {6, 6, 0},
+		3: {6, 6, 6},
+	} {
+		t.Run(fmt.Sprintf("%dp", phases), func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			clock := clock.NewMock()
+			clock.Add(time.Hour)
+
+			vehicle := api.NewMockVehicle(ctrl)
+			vehicle.EXPECT().Phases().Return(1).AnyTimes()
+			expectVehiclePublish(vehicle)
+
+			charger := api.NewMockCharger(ctrl)
+			charger.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
+			switcher := api.NewMockPhaseSwitcher(ctrl)
+
+			lp := NewLoadpoint(util.NewLogger("foo"), nil)
+			lp.clock = clock
+			lp.wakeUpTimer = NewTimer()
+			lp.charger = struct {
+				*api.MockCharger
+				*api.MockPhaseSwitcher
+			}{
+				charger, switcher,
+			}
+			lp.vehicle, lp.defaultVehicle = vehicle, config.NewStaticDevice[api.Vehicle](config.Named{}, vehicle)
+			lp.status = api.StatusC
+			lp.enabled = true
+			lp.phases = 3
+
+			scale := func(currents []float64, sitePower float64, active int) {
+				lp.chargeCurrents = currents
+				lp.chargePower = grid.CurrentsToPower(currents[0], currents[1], currents[2])
+				lp.phasesFromChargeCurrents()
+				require.Equal(t, active, lp.ActivePhases())
+
+				// start and elapse phase timer
+				lp.pvScalePhases(sitePower, 0, minA, maxA, true)
+				clock.Add(time.Hour)
+				lp.pvScalePhases(sitePower, 0, minA, maxA, true)
+				clock.Add(time.Hour)
+			}
+
+			switcher.EXPECT().Phases1p3p(1).Return(nil)
+			scale(currents, 1000, phases)
+			require.Equal(t, 1, lp.ActivePhases())
+			require.Equal(t, phases, lp.MaxActivePhases())
+
+			switcher.EXPECT().Phases1p3p(3).Return(nil)
+			scale([]float64{maxA, 0, 0}, -4000, 1)
+			require.Equal(t, 3, lp.GetPhases())
+
+			lp.evVehicleDisconnectHandler()
+			require.Equal(t, 1, lp.MaxActivePhases())
+		})
 	}
 }
 

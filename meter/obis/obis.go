@@ -30,6 +30,8 @@ const (
 	PowerImportDemand = "1-0:1.4.0" // current average +A
 	PowerExportDemand = "1-0:2.4.0" // current average -A
 
+	PowerImportDemandMax = "1-0:1.6.0" // highest average +A of the running month
+
 	PowerImportDemandL1 = "1-0:21.4.0"
 	PowerImportDemandL2 = "1-0:41.4.0"
 	PowerImportDemandL3 = "1-0:61.4.0"

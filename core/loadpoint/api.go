@@ -275,6 +275,8 @@ type API interface {
 	GetVehicle() api.Vehicle
 	// SetVehicle sets the active vehicle
 	SetVehicle(vehicle api.Vehicle)
+	// ReplaceVehicle swaps the instance of the active vehicle
+	ReplaceVehicle(vehicle api.Vehicle)
 	// StartVehicleDetection allows triggering vehicle detection for debugging purposes
 	StartVehicleDetection()
 	// GetSoc returns the last vehicle or charger soc in %

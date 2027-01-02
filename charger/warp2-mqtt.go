@@ -1,6 +1,7 @@
 package charger
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,12 +37,12 @@ type Warp2 struct {
 }
 
 func init() {
-	registry.Add("warp2", NewWarp2FromConfig)
-	registry.Add("warp-fw2", NewWarp2FromConfig) // deprecated
+	registry.AddCtx("warp2", NewWarp2FromConfig)
+	registry.AddCtx("warp-fw2", NewWarp2FromConfig) // deprecated
 }
 
 // NewWarpFromConfig creates a new configurable charger
-func NewWarp2FromConfig(other map[string]any) (api.Charger, error) {
+func NewWarp2FromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
 	cc := struct {
 		mqtt.Config   `mapstructure:",squash"`
 		Topic         string
@@ -56,22 +57,22 @@ func NewWarp2FromConfig(other map[string]any) (api.Charger, error) {
 		return nil, err
 	}
 
-	wb, err := NewWarp2(cc.Config, cc.Topic, cc.EnergyManager, cc.Timeout)
+	wb, err := NewWarp2(ctx, cc.Config, cc.Topic, cc.EnergyManager, cc.Timeout)
 	if err != nil {
 		return nil, err
 	}
 
-	if wb.hasFeature(cc.Topic, warp.FeatureMeter, cc.Timeout) {
+	if wb.hasFeature(ctx, cc.Topic, warp.FeatureMeter, cc.Timeout) {
 		implement.May(wb, implement.Meter(wb.currentPower))
 		implement.May(wb, implement.MeterEnergy(wb.totalEnergy))
 	}
 
-	if wb.hasFeature(cc.Topic, warp.FeatureMeterPhases, cc.Timeout) {
+	if wb.hasFeature(ctx, cc.Topic, warp.FeatureMeterPhases, cc.Timeout) {
 		implement.May(wb, implement.PhaseCurrents(wb.currents))
 		implement.May(wb, implement.PhaseVoltages(wb.voltages))
 	}
 
-	if wb.hasFeature(cc.Topic, warp.FeatureNfc, cc.Timeout) {
+	if wb.hasFeature(ctx, cc.Topic, warp.FeatureNfc, cc.Timeout) {
 		implement.May(wb, implement.Identifier(wb.identify))
 	}
 
@@ -86,7 +87,7 @@ func NewWarp2FromConfig(other map[string]any) (api.Charger, error) {
 }
 
 // NewWarp2 creates a new configurable charger
-func NewWarp2(mqttconf mqtt.Config, topic, emTopic string, timeout time.Duration) (*Warp2, error) {
+func NewWarp2(ctx context.Context, mqttconf mqtt.Config, topic, emTopic string, timeout time.Duration) (*Warp2, error) {
 	log := util.NewLogger("warp")
 
 	client, err := mqtt.RegisteredClientOrDefault(log, mqttconf)
@@ -102,14 +103,14 @@ func NewWarp2(mqttconf mqtt.Config, topic, emTopic string, timeout time.Duration
 	}
 
 	// timeout handler
-	h, err := plugin.NewMqtt(log, client, fmt.Sprintf("%s/evse/low_level_state", topic), timeout).StringGetter()
+	h, err := plugin.NewMqtt(ctx, log, client, fmt.Sprintf("%s/evse/low_level_state", topic), timeout).StringGetter()
 	if err != nil {
 		return nil, err
 	}
 	to := plugin.NewTimeoutHandler(h)
 
 	mq := func(s string, args ...any) *plugin.Mqtt {
-		return plugin.NewMqtt(log, client, fmt.Sprintf(s, args...), 0)
+		return plugin.NewMqtt(ctx, log, client, fmt.Sprintf(s, args...), 0)
 	}
 
 	wb.maxcurrentG, err = to.JsonGetter(mq("%s/evse/external_current", topic))
@@ -133,7 +134,7 @@ func NewWarp2(mqttconf mqtt.Config, topic, emTopic string, timeout time.Duration
 		return nil, err
 	}
 
-	wb.maxcurrentS, err = plugin.NewMqtt(log, client,
+	wb.maxcurrentS, err = plugin.NewMqtt(ctx, log, client,
 		fmt.Sprintf("%s/evse/external_current_update", topic), 0).
 		WithPayload(`{ "current": ${maxcurrent} }`).
 		IntSetter("maxcurrent")
@@ -146,7 +147,7 @@ func NewWarp2(mqttconf mqtt.Config, topic, emTopic string, timeout time.Duration
 		return nil, err
 	}
 
-	wb.phasesS, err = plugin.NewMqtt(log, client,
+	wb.phasesS, err = plugin.NewMqtt(ctx, log, client,
 		fmt.Sprintf("%s/power_manager/external_control_update", emTopic), 0).
 		WithPayload(`{ "phases_wanted": ${phases} }`).
 		IntSetter("phases")
@@ -162,14 +163,14 @@ func NewWarp2(mqttconf mqtt.Config, topic, emTopic string, timeout time.Duration
 	return wb, nil
 }
 
-func (wb *Warp2) hasFeature(root, feature string, timeout time.Duration) bool {
+func (wb *Warp2) hasFeature(ctx context.Context, root, feature string, timeout time.Duration) bool {
 	if wb.features != nil {
 		return slices.Contains(wb.features, feature)
 	}
 
 	topic := fmt.Sprintf("%s/info/features", root)
 
-	if dataG, err := plugin.NewMqtt(wb.log, wb.client, topic, timeout).StringGetter(); err == nil {
+	if dataG, err := plugin.NewMqtt(ctx, wb.log, wb.client, topic, timeout).StringGetter(); err == nil {
 		if data, err := dataG(); err == nil {
 			if err := json.Unmarshal([]byte(data), &wb.features); err == nil {
 				return slices.Contains(wb.features, feature)
