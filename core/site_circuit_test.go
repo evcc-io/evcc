@@ -84,9 +84,8 @@ func TestHemsDimState(t *testing.T) {
 			}
 
 			s := dimmerSite(ctrl, dimmers...)
-			s.hems = hems
 
-			assert.Equal(t, tc.want, s.hemsDimState())
+			assert.Equal(t, tc.want, s.hemsDimState(hems))
 		})
 	}
 }

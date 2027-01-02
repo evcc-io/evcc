@@ -53,7 +53,7 @@ func (site *Site) applyHemsLimits() {
 	}
 
 	site.hemsApplied = true
-	site.dimState = site.hemsDimState()
+	site.dimState = site.hemsDimState(h)
 
 	var wg sync.WaitGroup
 
@@ -179,9 +179,7 @@ func (site *Site) dimmers() []api.Dimmer {
 
 // hemsDimState returns the HEMS dim decision. If the configured dim powers exceed
 // the HEMS limit, all dimmers fall back to 0W.
-func (site *Site) hemsDimState() *dimState {
-	h := site.GetHEMS()
-
+func (site *Site) hemsDimState(h api.HEMS) *dimState {
 	dim := hems.Dimmed(h)
 	if dim == nil {
 		return nil
