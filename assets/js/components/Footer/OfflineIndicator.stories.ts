@@ -7,6 +7,7 @@ export default {
   argTypes: {
     offline: { control: "boolean" },
     fatal: { control: "object" },
+    restartTime: { control: "text" },
   },
 } as Meta<typeof OfflineIndicator>;
 
@@ -34,4 +35,5 @@ exceeded while awaiting headers)`,
       device: "",
     },
   ],
+  restartTime: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
 };

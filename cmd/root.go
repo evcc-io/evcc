@@ -585,7 +585,9 @@ func runRoot(cmd *cobra.Command, args []string) {
 	if err != nil {
 		valueChan <- util.Param{Key: keys.Fatal, Val: fatalErrors(err)}
 
-		// TODO stop reboot loop if user updates config (or show countdown in UI)
+		valueChan <- util.Param{Key: keys.RestartTime, Val: time.Now().Add(rebootDelay)}
+
+		// TODO stop reboot loop if user updates config
 		log.FATAL.Println(err)
 		log.FATAL.Printf("will attempt restart in: %v", rebootDelay)
 

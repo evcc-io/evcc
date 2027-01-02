@@ -28,6 +28,7 @@ const (
 	Timezone            = "timezone"
 	TimezoneConfigured  = "timezoneConfigured"
 	Fatal               = "fatal"
+	RestartTime         = "restartTime"      // automatic restart after fatal error
 	StartupCompleted    = "startupCompleted" // false: starting, true: started
 	ApiReady            = "apiReady"         // http handlers are registered
 	SetupRequired       = "setupRequired"    // initial setup is required (lp = 0), fresh installation

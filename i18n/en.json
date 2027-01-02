@@ -2088,6 +2088,7 @@
     "configurationError": "Error during startup. Check your configuration and restart.",
     "message": "Not connected to a server.",
     "restart": "Restart",
+    "restartIn": "Automatic restart in {duration}.",
     "restartNeeded": "Required to apply changes.",
     "restarting": "Server will be back in a moment.",
     "starting": "Starting server..."
