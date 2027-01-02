@@ -81,7 +81,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, useTemplateRef } from "vue";
+import { defineComponent } from "vue";
 import GenericModal from "../Helper/GenericModal.vue";
 import FormRow from "./FormRow.vue";
 import store from "@/store";
@@ -103,9 +103,6 @@ export default defineComponent({
 	name: "ControlModal",
 	components: { FormRow, GenericModal },
 	emits: ["changed"],
-	setup() {
-		return { modal: useTemplateRef<InstanceType<typeof GenericModal>>("modal") };
-	},
 	data(): ControlModalData {
 		return {
 			saving: false,
@@ -156,7 +153,10 @@ export default defineComponent({
 					await this.saveValue("residualPower");
 				}
 				this.$emit("changed");
-				this.modal?.close();
+				const modal = this.$refs["modal"] as unknown as
+					| InstanceType<typeof GenericModal>
+					| undefined;
+				modal?.close();
 			} catch (e) {
 				this.error = e instanceof Error ? e.message : String(e);
 			}
