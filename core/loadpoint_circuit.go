@@ -63,17 +63,6 @@ func (lp *Loadpoint) setCircuitDemand(rank int, current, limited, actualCurrent 
 		granted = 0
 	}
 
-	// a raised offer stays reserved until the vehicle draws it, a lower ranked load would take it back otherwise.
-	// Only a new high extends the reservation, not a repeated or fluctuating grant
-	switch {
-	case granted == 0:
-		lp.circuitGrantedMax = 0
-	case granted > lp.circuitGrantedMax:
-		lp.circuitGrantedMax = granted
-		lp.circuitGranted = lp.clock.Now()
-	}
-	settled := lp.clock.Since(lp.circuitGranted) >= chargerSwitchDuration
-
 	var drawn float64
 	if lp.charging() {
 		drawn = actualCurrent
@@ -84,6 +73,18 @@ func (lp *Loadpoint) setCircuitDemand(rank int, current, limited, actualCurrent 
 	}
 	// measurements run below the nominal offer
 	unused := drawn+1 < 0.95*lp.offeredCurrent
+
+	// a raised offer stays reserved until the vehicle draws it, a lower ranked load would take it back otherwise.
+	// Only a new high extends the reservation, not a repeated or fluctuating grant
+	switch {
+	case granted == 0, granted < lp.offeredCurrent && !unused:
+		// the vehicle follows the reduced offer, a later raise counts as new
+		lp.circuitGrantedMax = granted
+	case granted > lp.circuitGrantedMax:
+		lp.circuitGrantedMax = granted
+		lp.circuitGranted = lp.clock.Now()
+	}
+	settled := lp.clock.Since(lp.circuitGranted) >= chargerSwitchDuration
 
 	// a vehicle that left its offer unused asks for no more than it draws, until it draws more or disconnects.
 	// Lower ranked loads would shed for it and return over and over

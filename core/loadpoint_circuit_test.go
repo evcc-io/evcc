@@ -548,3 +548,72 @@ func TestSetLimitCircuitSelfLimitingCycles(t *testing.T) {
 	assert.True(t, flex.enabled)
 	assert.Equal(t, 10.0, flex.offeredCurrent)
 }
+
+// An offer that is raised again after the circuit reduced it stays reserved until the vehicle draws it
+func TestSetLimitCircuitGrantRaisedAgain(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	flex := meterlessLoadpoint(api.NewMockCharger(ctrl), c, api.StatusB, 0)
+	flex.enabled = false
+
+	clk := clock.NewMock()
+	chg := api.NewMockCharger(ctrl)
+	chg.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
+
+	fixed := meterlessLoadpoint(chg, c, api.StatusC, 16)
+	fixed.clock = clk
+	fixed.mode = api.ModeNow
+
+	update := func(drawn float64) {
+		clk.Add(2 * chargerSwitchDuration)
+		fixed.chargePower, fixed.chargeCurrents = grid.CurrentToPower(drawn, 1), []float64{drawn, 0, 0}
+		require.NoError(t, c.Update([]api.CircuitLoad{flex, fixed}))
+		require.NoError(t, fixed.setLimit(16))
+	}
+
+	update(16)
+	update(16)
+
+	c.SetMaxCurrent(8)
+	update(16)
+	require.Equal(t, 8.0, fixed.offeredCurrent)
+
+	c.SetMaxCurrent(20)
+	update(8)
+	require.Equal(t, 16.0, fixed.offeredCurrent)
+
+	// the vehicle has not ramped up yet
+	require.NoError(t, flex.setLimit(16))
+	assert.False(t, flex.enabled, "raised offer is not offered twice")
+}
+
+// Offers that fluctuate without being drawn do not extend the reservation
+func TestSetLimitCircuitGrantFluctuates(t *testing.T) {
+	c, err := circuit.New(util.NewLogger("circuit"), "main", 20, 0, nil, 0)
+	require.NoError(t, err)
+
+	clk := clock.NewMock()
+	chg := api.NewMockCharger(gomock.NewController(t))
+	chg.EXPECT().MaxCurrent(gomock.Any()).Return(nil).AnyTimes()
+
+	lp := meterlessLoadpoint(chg, c, api.StatusC, 10)
+	lp.clock = clk
+	lp.mode = api.ModeNow
+	lp.chargePower, lp.chargeCurrents = grid.CurrentToPower(4, 1), []float64{4, 0, 0}
+
+	for range 5 {
+		for _, limit := range []float64{14, 20} {
+			c.SetMaxCurrent(limit)
+			require.NoError(t, c.Update([]api.CircuitLoad{lp}))
+			require.NoError(t, lp.setLimit(16))
+			clk.Add(chargerSwitchDuration / 2)
+		}
+	}
+	require.Equal(t, 16.0, lp.offeredCurrent)
+
+	_, reserved := c.Reserved(0)
+	assert.Zero(t, reserved)
+}
