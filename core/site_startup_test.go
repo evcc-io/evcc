@@ -1,39 +1,158 @@
 package core
 
 import (
-	"errors"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/circuit"
+	"github.com/evcc-io/evcc/core/coordinator"
+	"github.com/evcc-io/evcc/core/metrics"
+	"github.com/evcc-io/evcc/core/prioritizer"
+	"github.com/evcc-io/evcc/db"
+	"github.com/evcc-io/evcc/tariff"
+	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
-	"go.uber.org/mock/gomock"
+	"github.com/stretchr/testify/require"
 )
 
-func TestStartupOrder(t *testing.T) {
-	ctrl := gomock.NewController(t)
+// waitingCharger has a vehicle connected that did not follow the offer yet
+type waitingCharger struct {
+	*drawingCharger
+	id string
+}
 
-	newLoadpoint := func(power float64, status api.ChargeStatus, err error) *Loadpoint {
-		charger := api.NewMockCharger(ctrl)
-		charger.EXPECT().Status().Return(status, err).AnyTimes()
-		return &Loadpoint{charger: charger, chargePower: power}
+func (c *waitingCharger) Status() (api.ChargeStatus, error) { return api.StatusB, nil }
+
+func (c *waitingCharger) Identify() ([]string, error) { return []string{c.id}, nil }
+
+func (c *waitingCharger) CurrentPower() (float64, error) { return 0, nil }
+
+func (c *waitingCharger) Currents() (float64, float64, float64, error) { return 0, 0, 0, nil }
+
+// fastVehicle switches the loadpoint to now mode when identified
+type fastVehicle struct {
+	api.Vehicle
+	id string
+}
+
+func (v *fastVehicle) Capacity() float64 { return 0 }
+
+func (v *fastVehicle) Features() []api.Feature { return nil }
+
+func (v *fastVehicle) Phases() int { return 0 }
+
+func (v *fastVehicle) GetTitle() string { return v.id }
+
+func (v *fastVehicle) Icon() string { return "" }
+
+func (v *fastVehicle) Soc() (float64, error) { return 0, api.ErrNotAvailable }
+
+func (v *fastVehicle) Identifiers() []string { return []string{v.id} }
+
+func (v *fastVehicle) OnIdentified() api.ActionConfig {
+	return api.ActionConfig{Mode: api.ModeNow}
+}
+
+func TestStartupSharesCircuit(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		mode       api.ChargeMode
+		identified bool // vehicle is identified on the first update
+		requested  bool // update is requested before the first update, e.g. by restored settings
+	}{
+		{"fast charging", api.ModeNow, false, false},
+		{"vehicle identified", api.ModeSmart, true, false},
+		{"update requested", api.ModeNow, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testStartupSharesCircuit(t, tc.mode, tc.identified, tc.requested)
+		})
+	}
+}
+
+func testStartupSharesCircuit(t *testing.T, mode api.ChargeMode, identified, requested bool) {
+	t.Helper()
+
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	require.NoError(t, metrics.SetupSchema())
+
+	home, err := metrics.NewCollector(metrics.Home, metrics.Home, "")
+	require.NoError(t, err)
+
+	const limit = 63.0
+
+	c, err := circuit.New(util.NewLogger("circuit"), "main", limit, 0, nil, time.Minute)
+	require.NoError(t, err)
+
+	site := NewSite()
+	site.circuit = c
+	site.collectors[metrics.Home] = home
+	site.tariffs = new(tariff.Tariffs)
+	site.stats = &Stats{updated: time.Now()}
+	site.prioritizer = prioritizer.New(nil)
+
+	const count = 10
+
+	var vehicles []api.Vehicle
+	if identified {
+		for i := range count {
+			vehicles = append(vehicles, &fastVehicle{id: strconv.Itoa(i)})
+		}
+	}
+	coord := coordinator.New(util.NewLogger("coordinator"), vehicles)
+	site.lpUpdateChan = make(chan *Loadpoint, count)
+
+	for i := range count {
+		charger := &waitingCharger{new(drawingCharger), strconv.Itoa(i)}
+
+		lp := meterlessLoadpoint(charger, c, api.StatusNone, 0)
+		lp.chargeMeter = newChargeMeter(charger)
+		lp.chargeRater, lp.chargeTimer = &Null{}, &Null{}
+		lp.phases, lp.phasesConfigured = 3, 3
+		lp.mode = mode
+		lp.coordinator = coordinator.NewAdapter(lp, coord)
+		attachListeners(t, lp)
+		lp.lpChan = site.lpUpdateChan
+		site.loadpoints = append(site.loadpoints, lp)
 	}
 
-	var (
-		idle1      = newLoadpoint(0, api.StatusA, nil)
-		connected1 = newLoadpoint(0, api.StatusB, nil)
-		charging1  = newLoadpoint(7000, api.StatusC, nil)
-		standby    = newLoadpoint(standbyPower, api.StatusA, nil)
-		failing    = newLoadpoint(0, api.StatusNone, errors.New("offline"))
-		charging2  = newLoadpoint(11000, api.StatusB, nil) // charge power decides, not the status
-		connected2 = newLoadpoint(5, api.StatusC, nil)
-		faulted    = newLoadpoint(0, api.ChargeStatus("E"), nil)
-	)
+	if requested {
+		for _, lp := range site.loadpoints {
+			lp.RequestUpdate()
+		}
+	}
 
-	got := startupOrder([]*Loadpoint{idle1, connected1, faulted, charging1, standby, failing, charging2, connected2})
+	site.update(site.loadpoints[0])
+	site.updateAfterStartup(nil)
+	assert.Empty(t, site.lpUpdateChan)
 
-	assert.Equal(t, []*Loadpoint{
-		charging1, charging2, // charging
-		connected1, connected2, // vehicle connected
-		idle1, faulted, standby, failing, // remaining, order is kept within each group
-	}, got)
+	var offered float64
+	for _, lp := range site.loadpoints {
+		assert.Equal(t, api.StatusB, lp.GetStatus())
+		assert.Equal(t, api.ModeNow, lp.GetMode())
+		offered += lp.offeredCurrent
+	}
+	assert.Positive(t, offered)
+	assert.LessOrEqual(t, offered, limit)
+}
+
+func TestStartupStopped(t *testing.T) {
+	lp := meterlessLoadpoint(new(drawingCharger), nil, api.StatusNone, 0)
+
+	site := NewSite()
+	site.tariffs = new(tariff.Tariffs)
+	site.loadpoints = []*Loadpoint{lp}
+	site.lpUpdateChan = make(chan *Loadpoint, 1)
+
+	lp.lpChan = site.lpUpdateChan
+	lp.RequestUpdate()
+
+	stopC := make(chan struct{})
+	close(stopC)
+	site.updateAfterStartup(stopC)
+
+	assert.Equal(t, api.StatusNone, lp.GetStatus())
+	assert.Empty(t, site.lpUpdateChan)
 }

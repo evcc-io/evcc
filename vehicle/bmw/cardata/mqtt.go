@@ -3,7 +3,6 @@ package cardata
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -14,9 +13,7 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/eclipse/paho.golang/autopaho"
-	"github.com/eclipse/paho.golang/packets"
 	"github.com/eclipse/paho.golang/paho"
-	"github.com/evcc-io/evcc/api"
 	pluginmqtt "github.com/evcc-io/evcc/plugin/mqtt"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
@@ -27,6 +24,8 @@ type MqttConnector struct {
 	mu            sync.RWMutex
 	log           *util.Logger
 	subscriptions map[string][]subscription
+	users         int
+	cancel        context.CancelFunc
 }
 
 // subscription connects the handler to a single receiver through an unbounded queue
@@ -75,36 +74,54 @@ var (
 	mqttConnections = make(map[string]*MqttConnector)
 )
 
+// NewMqttConnector returns the shared connector for the client id. It runs until the last context using it is done
 func NewMqttConnector(ctx context.Context, log *util.Logger, clientID string, ts oauth2.TokenSource) *MqttConnector {
-	return connector(log, clientID, func(v *MqttConnector) { v.run(ctx, ts) })
+	return connector(ctx, log, clientID, func(ctx context.Context, v *MqttConnector) {
+		pluginmqtt.RunWithToken(ctx, log, ts, v.runMqtt)
+	})
 }
 
 // NewBrokerConnector creates a connector that reads the unmodified CarData stream from a local broker
 func NewBrokerConnector(ctx context.Context, log *util.Logger, cc pluginmqtt.Config, topic string) *MqttConnector {
 	// prefix keeps broker connectors apart from BMW connectors keyed by client id
 	key := fmt.Sprintf("broker:%s.%s:%s:%s", cc.Broker, cc.User, cc.Password, topic)
-	return connector(log, key, func(v *MqttConnector) { v.runBroker(ctx, cc, topic) })
+	return connector(ctx, log, key, func(ctx context.Context, v *MqttConnector) { v.runBroker(ctx, cc, topic) })
 }
 
-// connector returns the shared connector for key, starting run for a new one
-func connector(log *util.Logger, key string, run func(*MqttConnector)) *MqttConnector {
+// connector returns the shared connector for key, starting run for a new one.
+// run is stopped when the last context using the connector is done
+func connector(ctx context.Context, log *util.Logger, key string, run func(context.Context, *MqttConnector)) *MqttConnector {
 	mqttMu.Lock()
 	defer mqttMu.Unlock()
 
-	if conn, ok := mqttConnections[key]; ok {
-		return conn
-	}
+	v, ok := mqttConnections[key]
+	if !ok {
+		// shared connector must outlive the device that created it
+		runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 
-	v := &MqttConnector{
-		log:           log,
-		subscriptions: make(map[string][]subscription),
-	}
+		v = &MqttConnector{
+			log:           log,
+			subscriptions: make(map[string][]subscription),
+			cancel:        cancel,
+		}
 
-	if !testing.Testing() {
-		go run(v)
-	}
+		if !testing.Testing() {
+			go run(runCtx, v)
+		}
 
-	mqttConnections[key] = v
+		mqttConnections[key] = v
+	}
+	v.users++
+
+	context.AfterFunc(ctx, func() {
+		mqttMu.Lock()
+		defer mqttMu.Unlock()
+
+		if v.users--; v.users == 0 {
+			v.cancel()
+			delete(mqttConnections, key)
+		}
+	})
 
 	return v
 }
@@ -166,34 +183,6 @@ func (v *MqttConnector) Unsubscribe(vin string, ch <-chan StreamingMessage) {
 	}
 }
 
-func (v *MqttConnector) run(ctx context.Context, ts oauth2.TokenSource) {
-	bo := backoff.NewExponentialBackOff(backoff.WithInitialInterval(time.Second), backoff.WithMaxInterval(time.Minute), backoff.WithMaxElapsedTime(0))
-
-	for ctx.Err() == nil {
-		time.Sleep(bo.NextBackOff())
-
-		token, err := ts.Token()
-		if err != nil {
-			if _, ok := errors.AsType[*api.ErrLoginRequired](err); !ok {
-				v.log.ERROR.Println(err)
-			}
-
-			continue
-		}
-
-		if err := v.runMqtt(ctx, token); err != nil {
-			v.log.ERROR.Println(err)
-
-			// don't reset backoff
-			if ce, ok := errors.AsType[*autopaho.ConnackError](err); ok && (ce.ReasonCode == packets.ConnackBadUsernameOrPassword || ce.ReasonCode == packets.ConnackNotAuthorized) {
-				continue
-			}
-		}
-
-		bo.Reset()
-	}
-}
-
 func (v *MqttConnector) runMqtt(ctx context.Context, token *oauth2.Token) error {
 	gcid := TokenExtra(token, "gcid")
 	idToken := TokenExtra(token, "id_token")
@@ -209,7 +198,7 @@ func (v *MqttConnector) runMqtt(ctx context.Context, token *oauth2.Token) error 
 	topic := fmt.Sprintf("%s/+", gcid)
 	errC := make(chan error, 1)
 
-	client, err := pluginmqtt.Connect(ctx, autopaho.ClientConfig{
+	return pluginmqtt.Session(ctx, autopaho.ClientConfig{
 		ServerUrls:                    []*url.URL{u},
 		KeepAlive:                     30,
 		CleanStartOnInitialConnection: true,
@@ -238,21 +227,7 @@ func (v *MqttConnector) runMqtt(ctx context.Context, token *oauth2.Token) error 
 				v.handler(m.Topic, m.Payload)
 			}),
 		},
-	}, timeout)
-	if err != nil {
-		return fmt.Errorf("connect: %w", err)
-	}
-	defer func() { _ = client.Disconnect(context.Background()) }()
-
-	expired, cancel := context.WithDeadline(ctx, token.Expiry)
-	defer cancel()
-
-	select {
-	case err := <-errC:
-		return err
-	case <-expired.Done():
-		return nil
-	}
+	}, timeout, token.Expiry, errC)
 }
 
 func (v *MqttConnector) handler(topic string, payload []byte) {

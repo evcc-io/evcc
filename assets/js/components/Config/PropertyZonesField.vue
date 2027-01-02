@@ -78,6 +78,10 @@ export default {
 		removeZone(index: number) {
 			const newZones = this.modelValue.filter((_, i) => i !== index);
 			this.$emit("update:modelValue", newZones);
+			// keep editing the same zone
+			if (this.editIndex !== null && index < this.editIndex) {
+				this.editIndex--;
+			}
 		},
 		startEdit(index: number) {
 			this.editIndex = index;

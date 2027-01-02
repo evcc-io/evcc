@@ -35,8 +35,10 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 | [Core Domain](docs/agents/core-domain.md)                     | Control loop, loadpoint logic, PV surplus, charge modes, tariffs, optimizer  |
 | [Hardware Integrations](docs/agents/hardware-integrations.md) | Charger/meter/vehicle implementations, adding new devices                    |
 | [Easee Architecture](docs/agents/easee-architecture.md)       | Easee charger (REST+SignalR, async correlation, concurrency)                 |
+| [SMA EV Charger](docs/agents/sma-ev-charger.md)               | SMA EV Charger/eCharger (REST, SEMP, Modbus), shared codes, release/lock     |
 | [OCPP Forwarder](docs/agents/ocpp-forwarder.md)               | OCPP proxy/forwarder (sidecar relay to upstream OCPP server, read-only mode) |
 | [Tesla Fleet](docs/agents/tesla-fleet.md)                     | Tesla Fleet API onboarding, signing key, public paths, no-remote-access use  |
+| [Battery Control](docs/agents/battery-control.md)             | Battery params (max/grid charge power, SoC), battery modes, `+set` help      |
 | [Plugin System](docs/agents/plugin-system.md)                 | Plugin layer (HTTP, MQTT, Modbus, SunSpec, JS)                               |
 | [Web UI & API](docs/agents/web-ui-api.md)                     | REST API, WebSocket, Vue frontend, authentication                            |
 | [API Security](docs/agents/api-security.md)                   | Auth modes, JWT/API key/session, two-tier checks, credential storage         |
@@ -52,8 +54,10 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 
 - **Charger implementation** — hardware-integrations + core-domain
 - **Easee charger work** — easee-architecture + core-domain
+- **SMA EV Charger/eCharger work** — sma-ev-charger + hardware-integrations
 - **Tesla vehicle work** — tesla-fleet + provider-auth
 - **Meter implementation** — hardware-integrations + plugin-system
+- **Battery meter or battery control** — battery-control + hardware-integrations + plugin-system
 - **Vehicle implementation** — hardware-integrations
 - **UI/frontend work** — web-ui-api
 - **Chart work (ECharts, axes, tooltips)** — charts + web-ui-api
@@ -119,6 +123,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Default to no comment. Only add one for a non-obvious constraint, invariant, workaround, or surprising behavior. Keep it to one line, two if necessary
 - Skip refs to the current task, PR, issue, or caller ("added for X flow", "see #1234"). Git history covers that
 - Exception: Go exported identifiers follow godoc convention. Short `// FuncName does X` summary starting with the identifier name
+- Exception: in device templates, name the register, and its unit if it has one, after a Modbus address (`address: 0xE02D # PV Power Estimate (W)`). Bare addresses are not self-documenting
 
 ## Go Coding Standards
 
@@ -155,6 +160,7 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Use `testing` package with `testify/assert` and `testify/require`
 - Table-driven tests with struct definitions for multiple cases
 - Use `gomock` for interface mocking, `go:generate mockgen` for generation
+- Reuse existing test helpers in the package (e.g. `meterlessLoadpoint`, `expectVehiclePublish` in `core`) before writing new setup or mocks
 - Test both success and failure scenarios, use `require` for setup, `assert` for tests
 - Use `go:generate` for code generation, regenerate after interface/enum changes
 - Never manually edit generated files
@@ -288,7 +294,8 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Device types: chargers, meters, vehicles, tariffs
 - Plugin protocols: Modbus, HTTP, MQTT, JavaScript, Go
 - Define device capabilities and configuration in templates at `templates/definition/[type]/`
-- Don't restate param properties that `util/templates/defaults.yaml` already defines for that param name. Properties (description, help, type, unit, default, example, required, advanced, mask, private, usages, …) are inherited from defaults; only specify a property in a template to give it a _different_ value. Restating the same value is redundant duplication: reference the param by `name` alone.
+- Don't restate param properties that `util/templates/defaults.yaml` already defines for that param name. Properties (description, help, type, unit, default, example, required, advanced, mask, private, usages, …) are inherited from defaults; only specify a property in a template to give it a _different_ value. Restating the same value is redundant duplication: reference the param by `name` alone. To add to the inherited `description` or `help` instead of replacing it, start the text with `...` in each language (`en: ... Valid range 50-3000`).
+- To share a different set of values between templates, define an override with a name suffix in `defaults.yaml` (e.g. `maxchargepower+set`, only the differing properties) and reference it by that name in `params`. In `render` and in user configuration the param keeps its base name (`maxchargepower`).
 - Test templates: `evcc --template-type [type] --template [file]`
 - Template docs are generated by CI into the gitignored `templates/docs`; `make docs` only previews them locally, there is nothing to commit
 - When implementing or debugging against a third-party device library (eebus-go/ship/spine-go, ocpp-go, modbus/SunSpec), consult the library's current upstream documentation before coding rather than relying on recalled API details
@@ -316,6 +323,15 @@ Deep documentation on specific subsystems is available in `docs/agents/`. Load w
 - Implement proper caching strategies and connection pooling
 - Avoid blocking operations in main application loop
 
+## Issues and Log Files
+
+When you report a bug or add findings to an issue, always post the full log, not only your analysis of it. Maintainers need the raw log to verify the analysis.
+
+- Post the complete, contiguous log from evcc startup until after the problem, with level `trace` for the affected device. Excerpts, tables and summaries may accompany the log but never replace it.
+- Post it with the issue, do not just offer to provide it later. If it is too long for the issue text, attach it as a file. If you cannot attach files, ask the user to do it before you submit the issue.
+- Remove passwords, tokens and personal data. Replace only these values and keep all lines.
+- If no full log exists, say so explicitly. Mark conclusions the log does not prove as assumptions.
+
 ## Pull Request Descriptions
 
 Structure PR descriptions in this order. No headlines. Be concise.
@@ -331,13 +347,14 @@ Structure PR descriptions in this order. No headlines. Be concise.
    - [ ] item b
    ```
 
-Avoid file paths, line numbers, or code listings reproduced from the diff. Include a code snippet only when it conveys the contract (event shape, API signature) more clearly than prose. No testing checklists, no co-author footers.
+Avoid file paths, line numbers, or code listings reproduced from the diff. Include a code snippet only when it conveys the contract (event shape, API signature) more clearly than prose. No testing section, test plan, checklist or test results, no co-author footers.
 
 Never state that `go build`, `go vet`, `go test -race`, or `gofmt` pass (or any "all checks/tests green" phrasing). These are non-negotiable givens that must already be fulfilled, not noteworthy results.
 
 ## Pull Request CI and Reviews
 
 - After opening or updating a pull request, watch CI until every check has finished. Work is not done while checks are still running. Fix failures on the same branch and keep watching until the run is green.
+- Keep `.github/CODEOWNERS` in sync when a pull request adds, renames, deletes or changes device templates, following the rules in its header. Add the pull request author as owner in the same pull request unless the header excludes them, and flag a missing update when reviewing.
 - Do not argue with automated review bots such as Sourcery. Either implement the suggestion or resolve the thread. No rebuttal comments.
 
 ## AI Attribution

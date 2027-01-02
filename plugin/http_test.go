@@ -209,6 +209,10 @@ func TestSuccessResponsePipelineKnownError(t *testing.T) {
 		g, err := p.(FloatGetter).FloatGetter()
 		require.NoError(t, err)
 
+		set, err := p.(IntSetter).IntSetter("mode")
+		require.NoError(t, err)
+		require.ErrorIs(t, set(1), tc.err)
+
 		v, err := g()
 		if tc.err != nil {
 			require.ErrorIs(t, err, tc.err)
@@ -265,4 +269,37 @@ func TestRepeatedGet(t *testing.T) {
 	// query params are part of the key, so cache-busting urls are distinct requests
 	require.False(t, repeatedGet("http://q.test/path?ts=1", t0))
 	require.False(t, repeatedGet("http://q.test/path?ts=2", t0.Add(300*time.Millisecond)))
+}
+
+func TestHTTPSetPipeline(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, jq string
+		valid          bool
+	}{
+		{"no transform text", "plain text", "", true},
+		{"no transform empty", "", "", true},
+		{"jq text", "plain text", ".result", false},
+		{"jq empty", "", ".result", false},
+		{"jq false result", `{"result":false}`, ".result", true},
+		{"jq error", `{"result":false}`, `.result or error("write rejected")`, false},
+		{"jq empty result", `{}`, "empty", false},
+		{"jq multiple results", `{}`, "true, true", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			cfg := Config{Source: "http", Other: map[string]any{
+				"uri": srv.URL, "method": "POST", "jq": tc.jq,
+			}}
+			set, err := cfg.IntSetter(t.Context(), "mode")
+			require.NoError(t, err)
+			if tc.valid {
+				require.NoError(t, set(1))
+			} else {
+				require.Error(t, set(1))
+			}
+		})
+	}
 }

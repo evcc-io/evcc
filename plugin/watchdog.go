@@ -22,7 +22,7 @@ type watchdogPlugin struct {
 	set      Config
 	timeout  time.Duration
 	deferred bool
-	cancel   func()
+	cancel   context.CancelFunc
 	clock    clock.Clock
 }
 
@@ -70,14 +70,9 @@ func (o *watchdogPlugin) IntKeys() ([]int64, error) {
 }
 
 func (o *watchdogPlugin) wdt(ctx context.Context, set func() error) {
-	for tick := time.Tick(o.timeout / 2); ; {
-		select {
-		case <-tick:
-			if err := set(); err != nil {
-				o.log.ERROR.Println(err)
-			}
-		case <-ctx.Done():
-			return
+	for range util.WaitTicks(ctx, o.timeout/2) {
+		if err := set(); err != nil {
+			o.log.ERROR.Println(err)
 		}
 	}
 }
@@ -114,7 +109,7 @@ func (o *watchdogPlugin) setter[T comparable](set func(T) error, reset []T) func
 		// start wdt for non-reset value
 		if !slices.Contains(reset, val) {
 			var ctx context.Context
-			ctx, o.cancel = context.WithCancel(context.Background())
+			ctx, o.cancel = context.WithCancel(o.ctx)
 
 			go o.wdt(ctx, func() error {
 				o.mu.Lock()
@@ -168,6 +163,11 @@ func (o *watchdogPlugin) setter[T comparable](set func(T) error, reset []T) func
 					defer o.mu.Unlock()
 
 					state = nil
+
+					// device stopped
+					if o.ctx.Err() != nil {
+						return
+					}
 
 					o.log.TRACE.Printf("deferred update executing: to=%v", val)
 					if err := setAndStartWdt(val); err != nil {

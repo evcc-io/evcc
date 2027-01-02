@@ -6,11 +6,13 @@ import (
 
 	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -72,6 +74,8 @@ func TestEffectiveMinMaxCurrent(t *testing.T) {
 		{0, 0, 0, 20, 6, 16},  // vehicle max higher, min empty - loadpoint wins
 		{2, 0, 5, 0, 5, 16},   // charger + vehicle min lower, max empty - vehicle wins
 		{0, 20, 0, 32, 6, 16}, // charger + vehicle max higher, min empty - loadpoint wins
+		{6.1, 15.9, 0, 0, 7, 15.9},
+		{6, 0, 7.1, 0, 8, 16},
 	}
 
 	for _, tc := range tc {
@@ -107,6 +111,56 @@ func TestEffectiveMinMaxCurrent(t *testing.T) {
 
 		assert.Equal(t, tc.effectiveMin, lp.effectiveMinCurrent(), "min")
 		assert.Equal(t, tc.effectiveMax, lp.effectiveMaxCurrent(), "max")
+	}
+}
+
+func TestPVEnableFractionalMinCurrent(t *testing.T) {
+	coarse := []api.Feature{api.CoarseCurrent}
+
+	for _, tc := range []struct {
+		name                    string
+		features                []api.Feature
+		phases                  int
+		lpMin, chargerMin, want float64
+	}{
+		{"fine current", nil, 3, 6, 6.087, 6.087},
+		{"coarse vehicle", coarse, 3, 6, 6.087, 7},
+		{"loadpoint minimum", coarse, 1, 2.9, 0, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			charger := api.NewMockCharger(ctrl)
+			vehicle := api.NewMockVehicle(ctrl)
+			vehicle.EXPECT().Features().Return(tc.features).AnyTimes()
+			vehicle.EXPECT().OnIdentified().Return(api.ActionConfig{}).AnyTimes()
+			vehicle.EXPECT().Phases().Return(tc.phases).AnyTimes()
+
+			lp := NewLoadpoint(util.NewLogger("foo"), nil)
+			lp.minCurrent = tc.lpMin
+			lp.Enable.Delay = 0
+			lp.wakeUpTimer = NewTimer()
+			lp.vehicle = vehicle
+			lp.charger = struct {
+				api.Charger
+				api.ChargerEx
+				api.CurrentLimiter
+			}{
+				charger,
+				implement.ChargerEx(func(current float64) error {
+					assert.Equal(t, tc.want, current)
+					return nil
+				}),
+				implement.CurrentLimiter(func() (float64, float64, error) { return tc.chargerMin, 16, nil }),
+			}
+
+			power := grid.CurrentToPower(tc.want, tc.phases)
+			assert.Equal(t, power, lp.EffectiveMinPower())
+			assert.Zero(t, lp.pvMaxCurrent(-power+1, 0, false, false))
+
+			charger.EXPECT().Enable(true).Return(nil)
+			require.NoError(t, lp.setLimit(lp.pvMaxCurrent(-power, 0, false, false)))
+			assert.Equal(t, tc.want, lp.offeredCurrent)
+		})
 	}
 }
 

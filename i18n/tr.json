@@ -476,8 +476,8 @@
       "csv": {
         "created": "Oluşturuldu",
         "finished": "Bitiş zamanı",
-        "gridpower": "Şebeke alımı (kW)",
-        "limitpower": "Sınır (kW)",
+        "gridpower": "Şebeke alımı (W)",
+        "limitpower": "Sınır (W)",
         "type": "Tür"
       },
       "customOption": "Kullanıcı tanımlı tümleme",

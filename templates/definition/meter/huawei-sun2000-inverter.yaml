@@ -27,6 +27,13 @@ params:
     timeout: 5s
   - name: timeout
     deprecated: true
+  - name: maxacpower
+    default:
+      source: modbus
+      register:
+        address: 30075 # Maximum active power Pmax (W)
+        type: holding
+        decode: uint32
 render: |
   type: custom
   power:
@@ -45,3 +52,4 @@ render: |
       type: holding
       decode: uint32nan
     scale: 0.01
+  maxacpower: {{ .maxacpower:default }}

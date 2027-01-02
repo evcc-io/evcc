@@ -741,6 +741,7 @@ input::-webkit-datetime-edit {
 	--bs-tooltip-opacity: 1;
 	--bs-tooltip-bg: var(--bs-gray-deep);
 	--bs-tooltip-color: var(--bs-white);
+	text-wrap: balance;
 }
 
 /* v-tooltip rows: as wide as the table needs */

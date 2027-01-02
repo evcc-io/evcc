@@ -26,12 +26,21 @@ func (s forecastSeries) MarshalBytes() ([]byte, error) {
 	return json.Marshal(s)
 }
 
+// forecast is published as one shard per field. The series stay unchanged between
+// updates, the solar details change every cycle and are kept small.
+type forecast struct {
+	Co2          forecastSeries `json:"co2,omitempty"`
+	FeedIn       forecastSeries `json:"feedin,omitempty"`
+	Grid         forecastSeries `json:"grid,omitempty"`
+	Planner      forecastSeries `json:"planner,omitempty"`
+	Solar        timeseries     `json:"solar,omitempty"`
+	SolarDetails *solarDetails  `json:"solarDetails,omitempty"`
+	Temperature  forecastSeries `json:"temperature,omitempty"`
+}
+
 type solarDetails struct {
-	Scale            float64      `json:"scale"`                // trailing percentile solar scale factor, 1 if unscaled
-	Today            dailyDetails `json:"today"`                // tomorrow
-	Tomorrow         dailyDetails `json:"tomorrow"`             // tomorrow
-	DayAfterTomorrow dailyDetails `json:"dayAfterTomorrow"`     // day after tomorrow
-	Timeseries       timeseries   `json:"timeseries,omitempty"` // timeseries of forecasted energy
+	Scale float64        `json:"scale"`          // trailing percentile solar scale factor, 1 if unscaled
+	Days  []dailyDetails `json:"days,omitempty"` // energy per day, starting today, adjusted if enabled
 }
 
 var _ api.BytesMarshaler = (*solarDetails)(nil)
@@ -41,8 +50,9 @@ func (d solarDetails) MarshalBytes() ([]byte, error) {
 }
 
 type dailyDetails struct {
-	Yield    float64 `json:"energy"`
-	Complete bool    `json:"complete"`
+	Timestamp int64   `json:"ts"`       // start of day, unix seconds
+	Energy    float64 `json:"energy"`   // Wh, today from now on
+	Complete  bool    `json:"complete"` // forecast reaches the end of the day
 }
 
 // forecastRates publishes rates as [start, end, value] with the timestamps in
@@ -173,14 +183,20 @@ func (site *Site) publishTariffs(pvShareHome, batteryShareHome, pvShareLoadpoint
 		site.publish(keys.TariffCo2Loadpoints, v)
 	}
 
-	fc := struct {
-		Co2         forecastSeries `json:"co2,omitempty"`
-		FeedIn      forecastSeries `json:"feedin,omitempty"`
-		Grid        forecastSeries `json:"grid,omitempty"`
-		Planner     forecastSeries `json:"planner,omitempty"`
-		Solar       *solarDetails  `json:"solar,omitempty"`
-		Temperature forecastSeries `json:"temperature,omitempty"`
-	}{
+	if solar := tariff.Rates(site.GetTariff(api.TariffUsageSolar)); len(solar) > 0 {
+		site.collectSolarForecast(solar)
+	}
+
+	site.publishForecast()
+	site.persistTariffs()
+}
+
+func (site *Site) publishForecast() {
+	// the update loop must not overwrite a toggled adjustment with a stale forecast
+	site.forecastMu.Lock()
+	defer site.forecastMu.Unlock()
+
+	fc := forecast{
 		Co2:         forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageCo2))),
 		FeedIn:      forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageFeedIn))),
 		Planner:     forecastRates(tariff.Rates(site.GetTariff(api.TariffUsagePlanner))),
@@ -188,14 +204,16 @@ func (site *Site) publishTariffs(pvShareHome, batteryShareHome, pvShareLoadpoint
 		Temperature: forecastRates(tariff.Rates(site.GetTariff(api.TariffUsageTemperature))),
 	}
 
-	// calculate adjusted solar rates
 	if solar := tariff.Rates(site.GetTariff(api.TariffUsageSolar)); len(solar) > 0 {
-		fc.Solar = new(site.solarDetails(solar))
+		adjusted := scaleSolar(solar, site.effectiveSolarScale())
+		fc.Solar = solarTimeseries(adjusted)
+		fc.SolarDetails = &solarDetails{
+			Scale: site.solarScale(),
+			Days:  solarDays(adjusted, time.Now()),
+		}
 	}
 
 	site.publish(keys.Forecast, util.NewSharder(keys.Forecast, fc))
-
-	site.persistTariffs()
 }
 
 // persistTariffs stores tariff values once per 15min boundary. Like the meter
@@ -236,34 +254,39 @@ func forecastSlotEnergy(solar api.Rates, now time.Time) float64 {
 	return solarEnergy(solar, slot, slot.Add(tariff.SlotDuration)) / 1e3
 }
 
-func (site *Site) solarDetails(solar api.Rates) solarDetails {
-	res := solarDetails{
-		Timeseries: solarTimeseries(solar),
+// maxSolarDays bounds the day list against far-future forecast timestamps
+const maxSolarDays = 100
+
+// solarDays returns the forecast energy of each day from today until the forecast ends
+func solarDays(solar api.Rates, ts time.Time) []dailyDetails {
+	if len(solar) == 0 {
+		return nil
 	}
 
-	last := solar[len(solar)-1].Start
+	end := solar[len(solar)-1].End
 
-	bod := now.BeginningOfDay()
-	eod := bod.AddDate(0, 0, 1)
-	eot := eod.AddDate(0, 0, 1)
+	var res []dailyDetails
+	for bod := now.With(ts).BeginningOfDay(); bod.Before(end) && len(res) < maxSolarDays; bod = bod.AddDate(0, 0, 1) {
+		eod := bod.AddDate(0, 0, 1)
 
-	remainingToday := solarEnergy(solar, time.Now(), eod)
-	tomorrow := solarEnergy(solar, eod, eot)
-	dayAfterTomorrow := solarEnergy(solar, eot, eot.AddDate(0, 0, 1))
+		// past slots are not available, today counts from now
+		from := bod
+		if len(res) == 0 {
+			from = ts
+		}
 
-	res.Today = dailyDetails{
-		Yield:    remainingToday,
-		Complete: !last.Before(eod),
-	}
-	res.Tomorrow = dailyDetails{
-		Yield:    tomorrow,
-		Complete: !last.Before(eot),
-	}
-	res.DayAfterTomorrow = dailyDetails{
-		Yield:    dayAfterTomorrow,
-		Complete: !last.Before(eot.AddDate(0, 0, 1)),
+		res = append(res, dailyDetails{
+			Timestamp: bod.Unix(),
+			Energy:    solarEnergy(solar, from, eod),
+			Complete:  !end.Before(eod),
+		})
 	}
 
+	return res
+}
+
+// collectSolarForecast records the raw forecast of the current slot, which the solar scale is based on
+func (site *Site) collectSolarForecast(solar api.Rates) {
 	if err := site.collectors[metrics.Forecast].SetEnergy(forecastSlotEnergy(solar, time.Now())); err != nil {
 		site.log.ERROR.Printf("solar forecast collector: %v", err)
 	}
@@ -273,14 +296,17 @@ func (site *Site) solarDetails(solar api.Rates) solarDetails {
 			site.log.ERROR.Printf("temperature collector soc_temp: %v", err)
 		}
 	}
-
-	res.Scale = site.solarScale()
-
-	return res
 }
 
-// effectiveSolarScale returns the solar forecast scale used to adjust the
-// optimizer's solar input if forecast adjustment is enabled, 1 otherwise.
+func scaleSolar(solar api.Rates, scale float64) api.Rates {
+	return lo.Map(solar, func(r api.Rate, _ int) api.Rate {
+		r.Value *= scale
+		return r
+	})
+}
+
+// effectiveSolarScale returns the scale used to adjust the published solar forecast
+// and the optimizer's solar input if forecast adjustment is enabled, 1 otherwise.
 func (site *Site) effectiveSolarScale() float64 {
 	if !site.GetSolarAdjusted() {
 		return 1

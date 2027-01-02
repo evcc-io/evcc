@@ -470,8 +470,8 @@
       "csv": {
         "created": "Ustvarjeno",
         "finished": "Končano",
-        "gridpower": "Moč omrežja (kW)",
-        "limitpower": "Omejitev (kW)",
+        "gridpower": "Moč omrežja (W)",
+        "limitpower": "Omejitev (W)",
         "type": "Vrsta"
       },
       "customOption": "Uporabniško določena integracija",

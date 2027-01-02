@@ -35,6 +35,9 @@ render: |
       address: 31657 # Active power of built-in electric energy sensor
       type: holding
       decode: int32
+    block: # 31651-31658
+      register: 31651
+      count: 8
   energy:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -58,6 +61,9 @@ render: |
       address: 31651 # Huawei phase A grid current
       type: holding
       decode: int32
+    block: # 31651-31658
+      register: 31651
+      count: 8
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -65,6 +71,9 @@ render: |
       address: 31653 # Huawei phase B grid current
       type: holding
       decode: int32
+    block: # 31651-31658
+      register: 31651
+      count: 8
     scale: 0.1
   - source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -72,6 +81,9 @@ render: |
       address: 31655 # Huawei phase C grid current
       type: holding
       decode: int32
+    block: # 31651-31658
+      register: 31651
+      count: 8
     scale: 0.1
   voltages:
   - source: modbus

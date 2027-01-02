@@ -24,7 +24,7 @@ requirements:
       * Zum Deaktivieren: `evcc easee-ocpp ... disable`
       * Status prüfen: `evcc easee-ocpp ... status`
       * Die Wallbox gibt den Ladevorgang erst nach Authentifizierung frei, per RFID-Karte oder über die Easee App
-      * Wird keine RFID-Karte verwendet und die Freischaltung soll nicht manuell in der App erfolgen, die erweiterte Option `remotestart` aktivieren
+      * Für die Freischaltung per RFID-Karte oder manuell in der App die erweiterte Option `remotestart` deaktivieren
       * Die Seriennummer des Chargers wird automatisch als Station-ID verwendet
       * Protokoll: OCPP-J v1.6, Websocket, ws://
       * Verbindung über das lokale Netzwerk
@@ -38,7 +38,7 @@ requirements:
       * To disable: `evcc easee-ocpp ... disable`
       * Check status: `evcc easee-ocpp ... status`
       * The wallbox releases charging only after authorization, by RFID card or from the Easee app
-      * If no RFID card is used and charging should not be released manually in the app, enable the advanced option `remotestart`
+      * To release the wallbox by RFID card or manually in the app, disable the advanced option `remotestart`
       * The charger serial number is automatically used as station ID
       * Protocol: OCPP-J v1.6, Websocket, ws://
       * Local network connection
@@ -68,6 +68,8 @@ params:
     advanced: true
   - name: metervalues
     default: Energy.Active.Import.Register,Power.Active.Import,Current.Import
+  - name: remotestart
+    default: true
 render: |
   {{- $settings := include "ocpp" . | trim | trimPrefix "type: ocpp" }}
   type: ocpp{{ if .cloudphases }}-easee{{ end }}{{ $settings }}

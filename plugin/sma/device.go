@@ -1,8 +1,10 @@
 package sma
 
 import (
+	"context"
 	"maps"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -14,20 +16,73 @@ import (
 type Device struct {
 	*sunny.Device
 
-	log    *util.Logger
-	values *util.Monitor[map[sunny.ValueID]any]
-	once   sync.Once
+	log      *util.Logger
+	values   *util.Monitor[map[sunny.ValueID]any]
+	password atomic.Value
+
+	mu    sync.Mutex
+	users int
+	stop  chan struct{}
 }
 
-// Run starts the receive loop once per device
-func (d *Device) Run() {
-	d.once.Do(d.run)
+// SetPassword sets the password for device communication
+func (d *Device) SetPassword(password string) {
+	d.password.Store(password)
+	d.Device.SetPassword(password)
 }
 
-func (d *Device) run() {
-	for range time.Tick(5 * time.Second) {
-		if err := d.UpdateValues(); err != nil {
-			d.log.ERROR.Println(err)
+// polled returns true if the device is in use and values have been received
+func (d *Device) polled() bool {
+	d.mu.Lock()
+	users := d.users
+	d.mu.Unlock()
+
+	if users == 0 {
+		return false
+	}
+
+	select {
+	case <-d.values.Done():
+		return true
+	default:
+		return false
+	}
+}
+
+// Run starts the receive loop once per device. The loop ends when the last context using the device is done
+func (d *Device) Run(ctx context.Context) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.users++; d.users == 1 {
+		d.stop = make(chan struct{})
+		go d.run(d.stop)
+	}
+
+	context.AfterFunc(ctx, d.release)
+}
+
+func (d *Device) release() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.users--; d.users == 0 {
+		close(d.stop)
+	}
+}
+
+func (d *Device) run(stop <-chan struct{}) {
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+			if err := d.UpdateValues(); err != nil {
+				d.log.ERROR.Println(err)
+			}
 		}
 	}
 }

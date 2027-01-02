@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"sync"
@@ -23,10 +24,10 @@ type Ngeso struct {
 var _ api.Tariff = (*Ngeso)(nil)
 
 func init() {
-	registry.Add("ngeso", NewNgesoFromConfig)
+	registry.AddCtx("ngeso", NewNgesoFromConfig)
 }
 
-func NewNgesoFromConfig(other map[string]any) (api.Tariff, error) {
+func NewNgesoFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		Region   string
 		Postcode string
@@ -47,10 +48,10 @@ func NewNgesoFromConfig(other map[string]any) (api.Tariff, error) {
 		data:           util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *Ngeso) run(done chan error) {
+func (t *Ngeso) run(ctx context.Context, done chan error) {
 	var once sync.Once
 	client := request.NewHelper(t.log)
 
@@ -69,11 +70,11 @@ func (t *Ngeso) run(done chan error) {
 	}
 
 	// Data updated by ESO every half hour, but we only need data every hour to stay current.
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		res, err := backoff.RetryWithData(func() (ngeso.CarbonForecastResponse, error) {
 			res, err := tReq.DoRequest(client)
 			return res, backoffPermanentError(err)
-		}, bo())
+		}, bo(ctx))
 		if err != nil {
 			if reportError(&once, done, err) {
 				return

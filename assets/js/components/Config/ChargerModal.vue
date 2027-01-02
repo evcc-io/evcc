@@ -7,6 +7,7 @@
 		:has-device-error="hasDeviceError"
 		:is-sponsor="isSponsor"
 		:remote-enabled="remoteEnabled"
+		:disabled-services="disabledServices"
 		:modal-title="modalTitle"
 		tags-usage="charge"
 		:provide-template-options="provideTemplateOptions"
@@ -129,6 +130,7 @@ export default defineComponent({
 			type: Object as PropType<Ocpp>,
 			default: () => ({ config: { port: 0 }, status: { stations: [] } }),
 		},
+		disabledServices: Array as PropType<string[]>,
 		isSponsor: Boolean,
 		remoteEnabled: Boolean,
 		name: { type: String, default: "charger" },

@@ -328,11 +328,15 @@ export default {
 		icons() {
 			return this.property === "icon";
 		},
+		token() {
+			return ["accessToken", "refreshToken"].includes(this.property);
+		},
 		textarea() {
 			return (
 				this.rows ||
 				this.array ||
-				["accessToken", "refreshToken", "identifiers", "formula"].includes(this.property)
+				this.token ||
+				["identifiers", "formula"].includes(this.property)
 			);
 		},
 		textareaRows() {
@@ -441,6 +445,11 @@ export default {
 
 				if (this.pricePerKWh) {
 					newValue = value / this.pricePerKWhDisplayFactor(this.currency);
+				}
+
+				// pasted tokens may carry line breaks
+				if (this.token && typeof newValue === "string") {
+					newValue = newValue.replace(/\s+/g, "");
 				}
 
 				this.$emit("update:modelValue", newValue);

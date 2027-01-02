@@ -2,10 +2,10 @@ package server
 
 import (
 	"bufio"
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"html/template"
 	"io"
@@ -173,22 +173,34 @@ func jsonWrite(w http.ResponseWriter, data any) {
 	json.NewEncoder(w).Encode(data)
 }
 
-// jsonWriteLimited writes data as json, failing if the encoded result exceeds limit bytes.
-// Encoding into a buffer keeps oversized results from reaching the client at all.
+// limitedWriter fails once more than remaining bytes are written
+type limitedWriter struct {
+	io.Writer
+	remaining int
+}
+
+func (w *limitedWriter) Write(p []byte) (int, error) {
+	if len(p) > w.remaining {
+		return 0, errors.New("result too large")
+	}
+	w.remaining -= len(p)
+	return w.Writer.Write(p)
+}
+
+// jsonWriteLimited streams data as json and aborts the response if it exceeds limit bytes.
+// Unlike json.Encoder, MarshalWrite does not encode the entire value before writing.
 func jsonWriteLimited(w http.ResponseWriter, data any, limit int) {
-	var buf bytes.Buffer
-	if err := json.NewEncoder(&buf).Encode(data); err != nil {
-		jsonError(w, http.StatusBadRequest, err)
-		return
-	}
-
-	if buf.Len() > limit {
-		jsonError(w, http.StatusBadRequest, errors.New("result too large"))
-		return
-	}
-
 	w.Header().Set("Content-Type", "application/json")
-	buf.WriteTo(w)
+
+	lw := &limitedWriter{Writer: w, remaining: limit}
+	if err := jsonv2.MarshalWrite(lw, data, json.DefaultOptionsV1()); err != nil {
+		if lw.remaining == limit { // nothing sent yet
+			jsonError(w, http.StatusBadRequest, err)
+			return
+		}
+		// status is already sent, drop the connection so the truncated result is not taken as complete
+		panic(http.ErrAbortHandler)
+	}
 }
 
 func jsonError(w http.ResponseWriter, status int, err error) {
@@ -251,9 +263,9 @@ func intHandler(set func(int) error, get func() int) http.HandlerFunc {
 	return handler(strconv.Atoi, set, get)
 }
 
-// countries where exporting grid-charged battery energy forfeits feed-in remuneration or is prohibited
-// (DE: §19 EEG, FR: EDF OA, US: NEM 3.0, AT: OeMAG/DSO contracts)
-var gridDischargeRestricted = []string{"DE", "FR", "US", "AT"}
+// countries where exporting grid-charged battery energy forfeits feed-in remuneration, is prohibited or not covered by prosumer rules
+// (DE: §19 EEG, FR: EDF OA, US: NEM 3.0, AT: OeMAG/DSO contracts, PL: art. 2 pt 27a RES Act)
+var gridDischargeRestricted = []string{"DE", "FR", "US", "AT", "PL"}
 
 // batteryGridDischargeHandler updates battery grid discharge. Enabling requires force=true unless the country rules it out.
 func batteryGridDischargeHandler(site site.API) http.HandlerFunc {

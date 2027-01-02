@@ -1,6 +1,7 @@
 package meter
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -25,15 +26,16 @@ type SMA struct {
 }
 
 func init() {
-	registry.Add("sma", NewSMAFromConfig)
+	registry.AddCtx("sma", NewSMAFromConfig)
 }
 
 // NewSMAFromConfig creates an SMA meter from generic config
-func NewSMAFromConfig(other map[string]any) (api.Meter, error) {
+func NewSMAFromConfig(ctx context.Context, other map[string]any) (api.Meter, error) {
 	cc := struct {
 		batteryCapacity          `mapstructure:",squash"`
 		batteryPowerLimits       `mapstructure:",squash"`
 		batterySocLimits         `mapstructure:",squash"`
+		pvMaxACPower             `mapstructure:",squash"`
 		URI, Password, Interface string
 		Usage                    string
 		Serial                   uint32
@@ -48,11 +50,11 @@ func NewSMAFromConfig(other map[string]any) (api.Meter, error) {
 		return nil, err
 	}
 
-	return NewSMA(cc.URI, cc.Password, cc.Interface, cc.Serial, cc.Scale, cc.Usage, cc.DC, cc.batteryCapacity.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits.Decorator())
+	return NewSMA(ctx, cc.URI, cc.Password, cc.Interface, cc.Serial, cc.Scale, cc.Usage, cc.DC, cc.batteryCapacity.Decorator(), cc.batterySocLimits.Decorator(), cc.batteryPowerLimits, cc.pvMaxACPower.Decorator())
 }
 
 // NewSMA creates an SMA meter
-func NewSMA(uri, password, iface string, serial uint32, scale float64, usage string, dc bool, capacity func() (float64, error), batterySocLimits, batteryPowerLimits func() (float64, float64, error)) (*SMA, error) {
+func NewSMA(ctx context.Context, uri, password, iface string, serial uint32, scale float64, usage string, dc bool, capacity func() (float64, error), batterySocLimits func() (float64, float64, error), powerLimits batteryPowerLimits, maxACPower func() float64) (*SMA, error) {
 	sm := &SMA{
 		Caps:  implement.New(),
 		uri:   uri,
@@ -87,23 +89,27 @@ func NewSMA(uri, password, iface string, serial uint32, scale float64, usage str
 	}
 
 	// start update loop manually to get values as fast as possible
-	go sm.device.Run()
+	sm.device.Run(ctx)
 
 	isInverter := !sm.device.IsEnergyMeter()
 	isHybridInverter := isInverter && dc
 
 	if isInverter && usage == "battery" {
 		implement.Has(sm, implement.Battery(sm.soc))
-		if capacity == nil && dc {
+		if capacity == nil {
 			capacity = sm.deviceCapacity()
 		}
 		implement.May(sm, implement.BatteryCapacity(capacity))
 		implement.May(sm, implement.BatterySocLimiter(batterySocLimits))
-		implement.May(sm, implement.BatteryPowerLimiter(batteryPowerLimits))
+		// the battery converter ratings require installer login
+		implement.May(sm, implement.BatteryPowerLimiter(powerLimits.withDefault(sm.maxACPower()).Decorator()))
 	}
 
-	if isHybridInverter && usage == "pv" {
-		implement.Has(sm, implement.MaxACPowerGetter(sm.maxACPower))
+	if isInverter && usage == "pv" {
+		if maxACPower == nil {
+			maxACPower = sm.maxACPower
+		}
+		implement.Has(sm, implement.MaxACPowerGetter(maxACPower))
 	}
 
 	if !isHybridInverter {

@@ -11,7 +11,9 @@ import (
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
+	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/core/types"
+	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util"
@@ -127,20 +129,20 @@ func TestLateChargingWindow(t *testing.T) {
 
 	// no precondition configured
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).Times(1)
-	held, _ := lateChargingWindow(lp, 0, now)
+	held, _ := lateChargingWindow(lp, new(optimizer.BatteryConfig), now)
 	assert.Zero(t, held)
 
 	// goal reached
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 40 * time.Minute}).Times(1)
 	lp.EXPECT().GetPlanRemainingEnergy().Return(0.0).Times(1)
-	held, _ = lateChargingWindow(lp, 0, now)
+	held, _ = lateChargingWindow(lp, new(optimizer.BatteryConfig), now)
 	assert.Zero(t, held)
 
 	// 40 min window, 4 kWh missing: full power for 4000/0.9/8000 h = 33:20 min right before the plan at 11:05
 	for _, precondition := range []time.Duration{40 * time.Minute, 7 * 24 * time.Hour} { // "everything" is limited to what is missing
 		lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: precondition}).Times(1)
 		lp.EXPECT().GetPlanRemainingEnergy().Return(4.0).Times(1)
-		held, start := lateChargingWindow(lp, 0, now)
+		held, start := lateChargingWindow(lp, new(optimizer.BatteryConfig), now)
 		assert.WithinDuration(t, plan.Add(-(33*time.Minute + 20*time.Second)), start, time.Second)
 		assert.InDelta(t, 4000, held, 1)
 	}
@@ -148,9 +150,16 @@ func TestLateChargingWindow(t *testing.T) {
 	// window reaches back to now: limited to what full power stores until the plan time
 	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 2 * time.Hour}).Times(1)
 	lp.EXPECT().GetPlanRemainingEnergy().Return(20.0).Times(1)
-	held, start := lateChargingWindow(lp, 0, now)
+	held, start := lateChargingWindow(lp, new(optimizer.BatteryConfig), now)
 	assert.WithinDuration(t, now, start, time.Second)
 	assert.InDelta(t, 8000*eta, held, 1)
+
+	// learned efficiency: 4000/0.8/8000 h = 37:30 min
+	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{Precondition: 40 * time.Minute}).Times(1)
+	lp.EXPECT().GetPlanRemainingEnergy().Return(4.0).Times(1)
+	held, start = lateChargingWindow(lp, &optimizer.BatteryConfig{EtaC: 0.8}, now)
+	assert.WithinDuration(t, plan.Add(-(37*time.Minute + 30*time.Second)), start, time.Second)
+	assert.InDelta(t, 4000, held, 1)
 }
 
 func TestPlanCapSlot(t *testing.T) {
@@ -267,6 +276,31 @@ func TestHoldBeforeWindow(t *testing.T) {
 	bat = optimizer.BatteryConfig{SInitial: 1000, CMin: 1200, PDemand: []float32{2000, 100, 0, 2000}}
 	holdBeforeWindow(&bat, 3)
 	assert.Equal(t, []float32{0, 0, 1000 + 2300*eta, 0}, bat.SCap)
+
+	// learned efficiency
+	bat = optimizer.BatteryConfig{SInitial: 1000, EtaC: 0.8, PDemand: []float32{2000, 0, 0, 2000}}
+	holdBeforeWindow(&bat, 3)
+	assert.InDeltaSlice(t, []float32{0, 0, 2600, 0}, bat.SCap, 1)
+}
+
+// TestApplyPlannerPlanEfficiency guards that the planned demand reaches the goal with the learned efficiency
+func TestApplyPlannerPlanEfficiency(t *testing.T) {
+	eos := time.Now().Truncate(tariff.SlotDuration).Add(tariff.SlotDuration)
+	planTime := eos.Add(2 * tariff.SlotDuration)
+
+	lp := loadpoint.NewMockAPI(gomock.NewController(t))
+	lp.EXPECT().GetVehicle().Return(nil).AnyTimes()
+	lp.EXPECT().EffectivePlanTime().Return(planTime).AnyTimes()
+	lp.EXPECT().GetPlanGoal().Return(4.0, false).AnyTimes() // energy plan
+	lp.EXPECT().GetPlanRemainingEnergy().Return(4.0).AnyTimes()
+	lp.EXPECT().PlanMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().GetPlanRequiredDuration(4.0, 11040.0).Return(30 * time.Minute).AnyTimes()
+	lp.EXPECT().EffectivePlanStrategy().Return(api.PlanStrategy{}).AnyTimes()
+	lp.EXPECT().GetPlan(planTime, 30*time.Minute, time.Duration(0), false).Return(api.Rates{{Start: eos, End: planTime}}).AnyTimes()
+
+	// 4 kWh stored take 5 kWh from the grid
+	demand, _ := applyPlannerPlan(lp, nil, &optimizer.BatteryConfig{EtaC: 0.8}, 4)
+	assert.InDeltaSlice(t, []float32{0, 2500, 2500, 0}, demand, 1)
 }
 
 // TestLoadpointRequestLatePlan guards that a vehicle following its planner is not charged ahead of late charging
@@ -379,6 +413,53 @@ func TestLoadpointRequestPlannerGoalAboveLimit(t *testing.T) {
 	assert.InDeltaSlice(t, []float32{0, 1250, 1250, 1250, 1250, 0, 0, 0}, req.PDemand, 1)
 }
 
+// TestLoadpointRequestVehicleEfficiency guards that the efficiency learned by the soc estimator
+// is handed to the optimizer, capped at the 1 the optimizer accepts
+func TestLoadpointRequestVehicleEfficiency(t *testing.T) {
+	config.Reset()
+	t.Cleanup(config.Reset)
+
+	site := &Site{log: util.NewLogger("foo")}
+	ctrl := gomock.NewController(t)
+
+	v := api.NewMockVehicle(ctrl)
+	v.EXPECT().Capacity().Return(10.0).AnyTimes()
+	v.EXPECT().GetTitle().Return("").AnyTimes()
+	require.NoError(t, config.Vehicles().Add(config.NewStaticDevice(config.Named{Name: "eta"}, api.Vehicle(v))))
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().GetVehicle().Return(v).AnyTimes()
+	lp.EXPECT().GetSoc().Return(50.0).AnyTimes()
+	lp.EXPECT().EffectiveLimitSoc().Return(80).AnyTimes()
+	lp.EXPECT().GetLimitEnergy().Return(0.0).AnyTimes()
+	lp.EXPECT().GetTitle().Return("lp").AnyTimes()
+	lp.EXPECT().EffectiveMinPower().Return(4140.0).AnyTimes()
+	lp.EXPECT().EffectiveMaxPower().Return(11040.0).AnyTimes()
+	lp.EXPECT().GetMode().Return(api.ModeOff).AnyTimes()
+	lp.EXPECT().GetStatus().Return(api.StatusB).AnyTimes()
+
+	store := vehicle.Settings(site.log, v).ChargeGradient()
+
+	// no learned gradient uses the request's efficiency
+	req, _ := site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+	assert.Zero(t, req.EtaC)
+
+	// 125 Wh per soc percent of a 10 kWh battery is 80%
+	require.NoError(t, store.Set(soc.Gradient{Energy: 12500, Soc: 100}))
+	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+	assert.InDelta(t, 0.8, req.EtaC, 1e-6)
+
+	// a capacity entered too high implies more than 100%
+	require.NoError(t, store.Set(soc.Gradient{Energy: 9000, Soc: 100}))
+	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+	assert.Equal(t, float32(1), req.EtaC)
+
+	// an implausible gradient is not handed on
+	require.NoError(t, store.Set(soc.Gradient{Energy: 50000, Soc: 100}))
+	req, _ = site.loadpointRequest(lp, 8, tariff.SlotDuration, nil)
+	assert.Zero(t, req.EtaC)
+}
+
 // TestApplyPlanGoalEnergy guards that an energy plan only asks for the missing energy on top of
 // the current state instead of the full plan energy (optimizer#190)
 func TestApplyPlanGoalEnergy(t *testing.T) {
@@ -438,6 +519,50 @@ func TestApplyPlanGoalSoc(t *testing.T) {
 	require.Len(t, bat.SCap, 32)
 	assert.Equal(t, float32(40000), bat.SCap[planSlot(now, now.Add(5*time.Hour))])
 	assert.Equal(t, 1, lo.CountBy(bat.SCap, func(c float32) bool { return c > 0 }))
+}
+
+// TestPlanMarginWh guards that the margin is the smaller of 5% and 15 minutes at full power
+func TestPlanMarginWh(t *testing.T) {
+	withPlanMargin(t)
+
+	lp := loadpoint.NewMockAPI(gomock.NewController(t))
+	lp.EXPECT().PlanMaxPower().Return(4000.0).AnyTimes()
+
+	bat := &optimizer.BatteryConfig{SInitial: 10000, EtaC: 0.8}
+	assert.Zero(t, planMarginWh(lp, bat, 10000), "goal reached")
+	assert.InDelta(t, 500, planMarginWh(lp, bat, 20000), 1e-6)
+	assert.InDelta(t, 800, planMarginWh(lp, bat, 60000), 1e-3, "15 minutes at 4 kW and 80%")
+}
+
+// TestApplyPlanGoalMargin guards that the margin raises the next goal, but not the limit later plans are compared with
+func TestApplyPlanGoalMargin(t *testing.T) {
+	withPlanMargin(t)
+
+	ctrl := gomock.NewController(t)
+	now := time.Now()
+	first := now.Add(2 * time.Hour)
+
+	vehicle := api.NewMockVehicle(ctrl)
+	vehicle.EXPECT().Capacity().Return(50.0).AnyTimes()
+
+	lp := loadpoint.NewMockAPI(ctrl)
+	lp.EXPECT().PlanMaxPower().Return(11000.0).AnyTimes()
+	lp.EXPECT().GetPlanGoal().Return(80.0, true).AnyTimes()
+	lp.EXPECT().GetVehicle().Return(vehicle).AnyTimes()
+	lp.EXPECT().EffectivePlanTime().Return(first).AnyTimes()
+	lp.EXPECT().GetSocPlanGoals().Return([]loadpoint.PlanGoal{
+		{Time: first, Soc: 80},
+		{Time: now.Add(5 * time.Hour), Soc: 81}, // above the limit, below the first goal's margin
+	}).AnyTimes()
+
+	site := &Site{log: util.NewLogger("foo")}
+
+	bat := optimizer.BatteryConfig{SInitial: 20000, SMax: 40000, CMax: 11000}
+	site.applyPlanGoal(lp, &bat, 32, 0, time.Time{})
+
+	set := func(v float32, _ int) bool { return v > 0 }
+	assert.Equal(t, []float32{41000, 40500}, lo.Filter(bat.SGoal, set))
+	assert.Equal(t, []float32{41000}, lo.Filter(bat.SCap, set), "the cap leaves room for the margin")
 }
 
 // TestPlanGoalsInHorizon guards that the displayed goals keep their SoC above the limit
@@ -604,6 +729,26 @@ func TestCoarsenHorizon(t *testing.T) {
 	coarsenHorizon(&short, &after, 24*time.Hour)
 	assert.Less(t, len(short.TimeSeries.Dt), 4*47)
 	assert.InDelta(t, float32(4*47), lo.Sum(short.TimeSeries.Gt), 0.1)
+}
+
+func TestCoarsenHorizonConstantPrice(t *testing.T) {
+	now := time.Date(2025, 1, 1, 7, 14, 32, 0, time.Local) // first slot is 28s
+	minLen := 1 + 4*60
+	dt := timeSteps(minLen, now)
+
+	series := func(v float32) []float32 { return lo.RepeatBy(minLen, func(int) float32 { return v }) }
+	req := optimizer.OptimizationInput{
+		TimeSeries: optimizer.TimeSeries{Dt: dt, PN: series(0.00032), PE: series(0.00008)},
+	}
+	details := requestDetails{Timestamps: asTimestamps(dt, now)}
+
+	coarsenHorizon(&req, &details, defaultCoarseSlotsAfter)
+	res := req.TimeSeries
+
+	require.Less(t, len(res.Dt), minLen)
+	require.Equal(t, 28, res.Dt[0])
+	assert.Equal(t, []float32{0.00032}, lo.Uniq(res.PN))
+	assert.Equal(t, []float32{0.00008}, lo.Uniq(res.PE))
 }
 
 func TestCoarsenHorizonCap(t *testing.T) {
@@ -882,10 +1027,12 @@ func TestBatteryRequestGridModes(t *testing.T) {
 
 	site := &Site{log: util.NewLogger("foo"), batteryGridDischarge: true}
 	capacity, soc := 10.0, 50.0
-	m := types.Measurement{Capacity: &capacity, Soc: &soc}
+	m := types.Measurement{Capacity: &capacity, Soc: &soc, Efficiency: new(0.81)}
 
 	req, _ := site.batteryRequest(newBatteryDevice(t, api.BatteryNormal, api.BatteryHoldDischarge, api.BatteryCharge), m, nil, 8, 15*time.Minute)
 	assert.True(t, req.ChargeFromGrid)
+	assert.InDelta(t, 0.9, req.EtaC, 1e-6, "round trip efficiency is split evenly")
+	assert.InDelta(t, 0.9, req.EtaD, 1e-6)
 	assert.False(t, req.DischargeToGrid, "grid discharge opt-in must not apply to a battery without discharge mode")
 
 	req, _ = site.batteryRequest(newBatteryDevice(t, api.BatteryNormal, api.BatteryDischarge), m, nil, 8, 15*time.Minute)
@@ -965,6 +1112,51 @@ func TestBatteryRequestGridChargePower(t *testing.T) {
 
 	assert.Equal(t, float32(18000), req.CMax)
 	assert.Equal(t, float32(5000), req.CMaxImp)
+}
+
+// TestBatteryRequestGridChargeFixed ensures grid charging is planned on/off if forced charging draws a known power
+func TestBatteryRequestGridChargeFixed(t *testing.T) {
+	charge := []api.BatteryMode{api.BatteryNormal, api.BatteryCharge}
+
+	for _, tc := range []struct {
+		name     string
+		modes    []api.BatteryMode
+		power    float64
+		err      error
+		exempt   bool
+		external api.BatteryMode
+		expected bool
+	}{
+		{name: "known power", modes: charge, power: 5000, expected: true},
+		{name: "unknown power", modes: charge},
+		{name: "failed read", modes: charge, err: errors.New("foo")},
+		{name: "exempt", modes: charge, power: 5000, exempt: true},
+		{name: "no charge mode", modes: []api.BatteryMode{api.BatteryNormal, api.BatteryHoldDischarge}, power: 5000},
+		{name: "external charge", modes: charge, power: 5000, external: api.BatteryCharge, expected: true},
+		{name: "external normal", modes: charge, power: 5000, external: api.BatteryNormal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			batCon := api.NewMockBatteryController(gomock.NewController(t))
+			batCon.EXPECT().BatteryModes().Return(tc.modes).AnyTimes()
+
+			dev := config.NewStaticDevice(config.Named{}, api.Meter(&struct {
+				api.Meter
+				api.BatteryController
+				api.BatteryGridChargeLimiter
+				api.BatteryGridChargeExempt
+			}{
+				BatteryController:        batCon,
+				BatteryGridChargeLimiter: implement.BatteryGridChargeLimiter(func() (float64, error) { return tc.power, tc.err }),
+				BatteryGridChargeExempt:  implement.BatteryGridChargeExempt(func() bool { return tc.exempt }),
+			}))
+
+			site := &Site{log: util.NewLogger("foo"), batteryModeExternal: tc.external}
+			capacity, soc := 10.0, 50.0
+
+			req, _ := site.batteryRequest(dev, types.Measurement{Capacity: &capacity, Soc: &soc}, nil, 8, 15*time.Minute)
+			assert.Equal(t, tc.expected, req.CImpFixed)
+		})
+	}
 }
 
 // TestBatteryRequestGridChargePowerDemand ensures the grid charging demand does not exceed the grid charge power
@@ -1145,7 +1337,10 @@ func TestOptimizerChargingStrategy(t *testing.T) {
 }
 
 func TestEndOfHorizonValue(t *testing.T) {
-	const eta = 0.9
+	const (
+		eta   = 0.9
+		later = 0.4
+	)
 
 	for _, tc := range []struct {
 		name      string
@@ -1153,14 +1348,43 @@ func TestEndOfHorizonValue(t *testing.T) {
 		canExport bool
 		want      float32
 	}{
-		{"battery, export below import", 0.3, 0.08, true, 0.3 * eta * 0.99},
-		{"battery, export above import", 0.3, 0.33, true, 0.33 / eta * 1.01},
+		{"battery, export below import", 0.3, 0.08, true, later * eta * 0.99},
+		{"battery, export above later", 0.3, 0.45, true, 0.45 / eta * 1.01},
 		{"vehicle, export below import", 0.3, 0.08, false, 0.3 * eta * 0.99},
 		{"vehicle, export above import", 0.3, 0.33, false, 0.3 * eta * 0.99},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, eta, tc.canExport)
+			got := endOfHorizonValue([]float32{tc.pN, 2 * tc.pN}, []float32{tc.pE, 2 * tc.pE}, later, eta, tc.canExport)
 			assert.InDelta(t, tc.want, got, 1e-6)
+		})
+	}
+}
+
+func TestPriceBeyondHorizon(t *testing.T) {
+	const day = 96
+
+	// one price per day: 0.1, 0.2, 0.3, with a peak in the last quarter of the day
+	grid := make(api.Rates, 3*day)
+	for i := range grid {
+		grid[i].Value = float64(1+i/day) / 10
+		if i%day >= day*3/4 {
+			grid[i].Value++
+		}
+	}
+
+	for _, tc := range []struct {
+		name   string
+		known  int
+		minLen int
+		want   float32
+	}{
+		{"short horizon, nothing beyond", 80, 80, 0.1e-3},
+		{"last day of the horizon", 2 * day, 2 * day, 0.2e-3},
+		{"day after the horizon", 3 * day, day, 0.2e-3},
+		{"less than a day beyond", day + 80, day, 0.2e-3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.InDelta(t, tc.want, priceBeyondHorizon(grid[:tc.known], tc.minLen), 1e-9)
 		})
 	}
 }
@@ -1782,4 +2006,22 @@ func TestOptimizerAuth(t *testing.T) {
 		optimizerAuth(req)
 		assert.Equal(t, tc.want, req.Header.Get("Authorization"), tc.target)
 	}
+}
+
+func TestCurrentRatesOutdated(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	now := time.Now()
+	rr := api.Rates{
+		{Start: now.Add(-time.Hour), End: now.Add(-time.Minute), Value: 1},
+		{Start: now.Add(-time.Minute), End: now.Add(time.Hour), Value: 2},
+	}
+
+	outdated := api.NewMockTariff(ctrl)
+	outdated.EXPECT().Rates().Return(rr, api.ErrOutdated)
+	assert.Equal(t, rr[1:], currentRates(outdated), "outdated rates still usable")
+
+	failed := api.NewMockTariff(ctrl)
+	failed.EXPECT().Rates().Return(rr, errors.New("foo"))
+	assert.Empty(t, currentRates(failed))
 }

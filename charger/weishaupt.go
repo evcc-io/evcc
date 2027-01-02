@@ -120,13 +120,7 @@ func NewWeishaupt(ctx context.Context, embed *embed, settings modbus.Settings, t
 }
 
 func (wb *Weishaupt) heartbeat(ctx context.Context, interval time.Duration) {
-	for tick := time.Tick(interval); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, interval) {
 		wb.mu.Lock()
 		if power := wb.power; wb.enabled && power > 0 {
 			if err := wb.setPowerSetpoint(power); err != nil {

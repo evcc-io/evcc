@@ -446,8 +446,8 @@
       "csv": {
         "created": "உருவாக்கப்பட்டது",
         "finished": "முடிந்தது",
-        "gridpower": "கிரிட் பவர் (kW)",
-        "limitpower": "வரம்பு (kW)",
+        "gridpower": "கிரிட் பவர் (W)",
+        "limitpower": "வரம்பு (W)",
         "type": "வகை"
       },
       "customOption": "பயனர் வரையறுத்த ஒருங்கிணைப்பு",

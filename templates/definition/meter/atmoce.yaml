@@ -22,13 +22,17 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    required: true
-    service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
+    default:
+      source: modbus
+      register:
+        address: 60027 # Rated Photovoltaic Power (kW * 1000)
+        type: holding
+        decode: uint32
   - preset: battery-minmaxsoc
-  - name: minsoc
+  - name: minsoc+set
     advanced: true
     default: 10
-  - name: maxsoc
+  - name: maxsoc+set
     advanced: true
     default: 100
   - name: firmware
@@ -47,11 +51,29 @@ params:
         Firmware 01.01.00.28.15 and higher allows for correct holddischarge/holdcharge functionality and dimming.
         Older versions only support holddischarge function without (dis)charge.
   - name: capacity
-    deprecated: true
+    default:
+      source: modbus
+      register:
+        address: 60031 # Energy Storage Capacity (kWh * 1000)
+        type: holding
+        decode: uint32
+      scale: 0.001
+    advanced: true
   - name: maxchargepower
-    deprecated: true
+    default:
+      source: modbus
+      register:
+        address: 60029 # Rated Energy Storage Power (kW * 1000)
+        type: holding
+        decode: uint32
+      scale: 0.75 # 75% of rated energy storage power
   - name: maxdischargepower
-    deprecated: true
+    default:
+      source: modbus
+      register:
+        address: 60029 # Rated Energy Storage Power (kW * 1000)
+        type: holding
+        decode: uint32
 render: |
   type: custom
   {{- if eq .usage "grid" }}
@@ -174,17 +196,10 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxacpower: {{ .maxacpower }}
+  maxacpower: {{ .maxacpower:default }}
   {{- end }}
   {{- if eq .usage "battery" }}
-  capacity:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60031 # Energy Storage Capacity (kWh * 1000)
-      type: holding
-      decode: uint32
-    scale: 0.001
+  capacity: {{ .capacity:default }}
   power:
     source: modbus
     {{- include "modbus" . | indent 2 }}
@@ -218,22 +233,8 @@ render: |
       register: 60160
       count: 30
     scale: 0.01
-  maxchargepower:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60029 # Rated Energy Storage Power (kW * 1000)
-      type: holding
-      decode: uint32
-    scale: 0.75 # 75% of rated energy storage power
-  maxdischargepower:
-    source: modbus
-    {{- include "modbus" . | indent 2 }}
-    register:
-      address: 60029 # Rated Energy Storage Power (kW * 1000)
-      type: holding
-      decode: uint32
-    scale: 1
+  maxchargepower: {{ .maxchargepower:default }}
+  maxdischargepower: {{ .maxdischargepower:default }}
   soc:
     source: modbus
     {{- include "modbus" . | indent 2 }}
