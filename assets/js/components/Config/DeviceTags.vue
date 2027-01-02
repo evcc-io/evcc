@@ -66,7 +66,9 @@
 		</div>
 	</div>
 </template>
-<script>
+<script lang="ts">
+import { defineComponent, type PropType } from "vue";
+import type { CURRENCY, Rate, Slot } from "@/types/evcc";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import TariffChart from "../Tariff/TariffChart.vue";
 import { generateRateSlots, calculateCostRange } from "@/utils/tariffSlots";
@@ -74,42 +76,68 @@ import { distanceValue, distanceUnit } from "@/units";
 
 const HIDDEN_TAGS = ["icon", "heating", "integratedDevice", "continuous", "demandPredictor"];
 
-const PHASE_TAGS = ["phaseCurrents", "phaseVoltages", "phasePowers"];
+const PHASE_TAGS = ["phaseCurrents", "phaseVoltages", "phasePowers"] as const;
+type PhaseTag = (typeof PHASE_TAGS)[number];
 
-const FORECAST_TAGS = ["priceRates", "co2Rates", "solarRates", "temperatureRates"];
+const FORECAST_TAGS = [
+	["priceRates", "price"],
+	["co2Rates", "co2"],
+	["solarRates", "solar"],
+	["temperatureRates", "temperature"],
+] as const;
+
+interface Tag<Value = unknown> {
+	value?: Value;
+	error?: boolean;
+	warning?: boolean;
+	muted?: boolean;
+	asleep?: boolean;
+}
+
+type ForecastRate = Omit<Rate, "start" | "end"> & { start: string; end: string };
+type PhaseValue = number | null;
+interface Tags {
+	[name: string]: Tag | undefined;
+	phaseCurrents?: Tag<PhaseValue[]>;
+	phaseVoltages?: Tag<PhaseValue[]>;
+	phasePowers?: Tag<PhaseValue[]>;
+	priceRates?: Tag<ForecastRate[]>;
+	co2Rates?: Tag<ForecastRate[]>;
+	solarRates?: Tag<ForecastRate[]>;
+	temperatureRates?: Tag<ForecastRate[]>;
+}
+type TagEntry = Tag & { name: string };
 
 // display order, remaining tags follow in backend order
 const FIRST_TAGS = ["power", "soc", "capacity", "energy", "returnEnergy", "chargeStatus"];
 
-export default {
+export default defineComponent({
 	name: "DeviceTags",
 	components: { TariffChart },
 	mixins: [formatter],
 	props: {
-		tags: Object,
-		currency: String,
+		tags: Object as PropType<Tags>,
+		currency: String as PropType<CURRENCY>,
 		usage: String,
 	},
 	data() {
 		return {
-			activeIndex: null,
+			activeIndex: null as number | null,
 		};
 	},
 	computed: {
 		effectiveUsage() {
-			return this.tags?.heating?.value ? "consumer" : this.usage;
+			return this.tags?.["heating"]?.value ? "consumer" : this.usage;
 		},
-		regularEntries() {
-			const entries = Object.entries(this.tags)
+		regularEntries(): TagEntry[] {
+			const entries = Object.entries(this.tags ?? {})
 				.filter(
 					([name]) =>
 						!HIDDEN_TAGS.includes(name) &&
-						!PHASE_TAGS.includes(name) &&
-						!FORECAST_TAGS.includes(name)
+						!PHASE_TAGS.some((tag) => tag === name) &&
+						!FORECAST_TAGS.some(([tag]) => tag === name)
 				)
-				.map(([name, { value, error, warning, muted, asleep }]) => {
-					return { name, value, error, warning, muted, asleep };
-				});
+				.flatMap(([name, tag]) => (tag ? [{ ...tag, name }] : []));
 			const first = FIRST_TAGS.flatMap((name) =>
 				entries.filter((entry) => entry.name === name)
 			);
@@ -117,11 +145,11 @@ export default {
 			return [...first, ...rest];
 		},
 		phaseEntries() {
-			return Object.entries(this.tags)
-				.filter(([name]) => PHASE_TAGS.includes(name))
-				.sort(([a], [b]) => a.localeCompare(b))
-				.map(([name, { value, error, warning, muted, asleep }]) => {
-					return { name, value, error, warning, muted, asleep };
+			return [...PHASE_TAGS]
+				.sort((a, b) => a.localeCompare(b))
+				.flatMap((name) => {
+					const tag = this.tags?.[name];
+					return tag ? [{ name, ...tag }] : [];
 				});
 		},
 		hasPhaseEntries() {
@@ -130,24 +158,16 @@ export default {
 		ratesEntry() {
 			if (!this.tags) return null;
 
-			const typeMap = {
-				priceRates: "price",
-				co2Rates: "co2",
-				solarRates: "solar",
-				temperatureRates: "temperature",
-			};
-
-			// Find which forecast tag is present
-			for (const tagName of FORECAST_TAGS) {
-				if (this.tags[tagName]) {
-					const { value, error } = this.tags[tagName];
-					return { name: tagName, type: typeMap[tagName], value, error };
+			for (const [name, type] of FORECAST_TAGS) {
+				const tag = this.tags[name];
+				if (tag) {
+					return { type, value: tag.value };
 				}
 			}
 
 			return null;
 		},
-		rates() {
+		rates(): Rate[] {
 			if (!this.ratesEntry?.value?.length) return [];
 			return this.ratesEntry.value.map((rate) => ({
 				start: new Date(rate.start),
@@ -155,7 +175,7 @@ export default {
 				value: rate.value,
 			}));
 		},
-		ratesSlots() {
+		ratesSlots(): Slot[] {
 			return generateRateSlots(this.rates, this.weekdayShort);
 		},
 		activeSlot() {
@@ -190,22 +210,22 @@ export default {
 		},
 	},
 	methods: {
-		deviceValueLabel(name) {
+		deviceValueLabel(name: string) {
 			// same priority as the loadpoint status: continuous > heating > default
-			const usages = [this.tags?.continuous?.value && "continuous", this.effectiveUsage];
+			const usages = [this.tags?.["continuous"]?.value && "continuous", this.effectiveUsage];
 			for (const usage of usages.filter(Boolean)) {
 				const key = `config.deviceValue.usage.${usage}.${name}`;
 				if (this.$te(key)) return this.$t(key);
 			}
 			return this.$t(`config.deviceValue.${name}`);
 		},
-		truncateClasses(entry) {
+		truncateClasses(entry: TagEntry) {
 			// don't truncate numeric values
 			return typeof entry.value === "string"
 				? "overflow-hidden text-truncate"
 				: "text-nowrap flex-shrink-0";
 		},
-		valueClasses(entry) {
+		valueClasses(entry: TagEntry) {
 			if (entry.asleep) {
 				return "value--muted";
 			}
@@ -220,7 +240,7 @@ export default {
 			}
 			return "";
 		},
-		fmtDeviceValue(entry) {
+		fmtDeviceValue(entry: TagEntry) {
 			const { name, value } = entry;
 			if (entry.asleep) {
 				return this.$t("config.deviceValue.asleep");
@@ -228,6 +248,8 @@ export default {
 			if (value === null || value === undefined) {
 				return "";
 			}
+			// Device values use the numeric unit associated with their backend tag name.
+			const numericValue = value as number;
 			switch (name) {
 				case "power":
 				case "maxPower":
@@ -241,27 +263,27 @@ export default {
 				case "curtailLimit":
 				case "exportLimit":
 				case "peakLimit":
-					return this.fmtW(value, POWER_UNIT.AUTO);
+					return this.fmtW(numericValue, POWER_UNIT.AUTO);
 				case "energy":
 				case "returnEnergy":
 				case "capacity":
 				case "chargedEnergy":
-					return this.fmtWh(value * 1e3, POWER_UNIT.AUTO);
+					return this.fmtWh(numericValue * 1e3, POWER_UNIT.AUTO);
 				case "soc":
 				case "vehicleLimitSoc":
-					return this.fmtPercentage(value, 1);
+					return this.fmtPercentage(numericValue, 1);
 				case "temp":
 				case "heaterTempLimit":
 				case "outdoorTemp":
-					return this.fmtTemperature(value);
+					return this.fmtTemperature(numericValue);
 				case "odometer":
 				case "range":
-					return `${this.fmtNumber(distanceValue(value), 0)} ${distanceUnit()}`;
+					return `${this.fmtNumber(distanceValue(numericValue), 0)} ${distanceUnit()}`;
 				case "chargeStatus": {
 					// like the loadpoint status: continuous devices may run without being enabled
-					const enabled = this.tags.enabled?.value;
+					const enabled = this.tags?.["enabled"]?.value;
 					const status =
-						value === "C" && this.tags.continuous?.value && !enabled ? "B" : value;
+						value === "C" && this.tags?.["continuous"]?.value && !enabled ? "B" : value;
 					return status ? this.deviceValueLabel(`chargeStatus${status}`) : "-";
 				}
 				case "switchDevice":
@@ -270,16 +292,20 @@ export default {
 				case "price":
 				case "gridPrice":
 				case "feedinPrice":
-					return this.fmtPricePerKWh(value, this.currency, true);
+					return this.fmtPricePerKWh(numericValue, this.currency, true);
 				case "co2":
-					return this.fmtCo2Short(value);
-				case "powerRange":
-					return `${this.fmtW(value[0])} / ${this.fmtW(value[1])}`;
-				case "currentRange":
-					return `${this.fmtNumber(value[0], 1)} A / ${this.fmtNumber(value[1], 1)} A`;
+					return this.fmtCo2Short(numericValue);
+				case "powerRange": {
+					const [min, max] = value as [number, number];
+					return `${this.fmtW(min)} / ${this.fmtW(max)}`;
+				}
+				case "currentRange": {
+					const [min, max] = value as [number, number];
+					return `${this.fmtNumber(min, 1)} A / ${this.fmtNumber(max, 1)} A`;
+				}
 				case "current":
 				case "maxCurrent":
-					return `${this.fmtNumber(value, 1)} A`;
+					return `${this.fmtNumber(numericValue, 1)} A`;
 				case "curtailed":
 					// devices report the allowed feed-in percent, the hems a plain flag
 					return typeof value === "number"
@@ -301,7 +327,7 @@ export default {
 			}
 			return value;
 		},
-		fmtPhaseValue(name, value) {
+		fmtPhaseValue(name: PhaseTag, value: PhaseValue) {
 			if (value === null || value === undefined) {
 				return "–";
 			}
@@ -313,9 +339,8 @@ export default {
 				case "phasePowers":
 					return this.fmtW(value, POWER_UNIT.KW, false);
 			}
-			return value;
 		},
-		getPhaseUnit(name) {
+		getPhaseUnit(name: PhaseTag) {
 			switch (name) {
 				case "phaseCurrents":
 					return "A";
@@ -324,9 +349,8 @@ export default {
 				case "phasePowers":
 					return "kW";
 			}
-			return "";
 		},
-		formatRateValue(value, short = false) {
+		formatRateValue(value: number, short = false) {
 			const type = this.ratesEntry?.type;
 			switch (type) {
 				case "price":
@@ -341,11 +365,11 @@ export default {
 					return value;
 			}
 		},
-		slotHovered(index) {
+		slotHovered(index: number | null) {
 			this.activeIndex = index;
 		},
 	},
-};
+});
 </script>
 <style scoped>
 .tags {

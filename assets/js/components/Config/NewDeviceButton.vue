@@ -10,16 +10,17 @@
 	</button>
 </template>
 
-<script>
+<script lang="ts">
 import "@h2d2/shopicons/es/regular/plus";
+import { defineComponent } from "vue";
 
-export default {
+export default defineComponent({
 	name: "NewDeviceButton",
 	props: {
 		title: String,
 	},
 	emits: ["click"],
-};
+});
 </script>
 
 <style scoped>
