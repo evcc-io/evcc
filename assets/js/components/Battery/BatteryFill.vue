@@ -1,29 +1,35 @@
 <template>
-	<span class="position-relative d-inline-flex flex-shrink-0">
-		<svg :width="SIZE" :height="SIZE" :viewBox="`0 0 ${SIZE} ${SIZE}`">
-			<circle
-				:cx="C"
-				:cy="C"
-				:r="R"
-				fill="none"
-				stroke="var(--bs-border-color)"
-				:stroke-width="STROKE"
-			/>
-			<circle
-				:cx="C"
-				:cy="C"
-				:r="R"
-				fill="none"
-				:stroke="color"
-				:stroke-width="STROKE"
-				stroke-linecap="round"
-				:stroke-dasharray="CIRCUMFERENCE"
-				:stroke-dashoffset="offset"
-				:transform="`rotate(-90 ${C} ${C})`"
-				class="progress"
-			/>
+	<span class="battery-fill" role="img" :aria-label="ariaLabel">
+		<svg class="svg" viewBox="0 0 44 108" aria-hidden="true">
+			<rect class="nub" x="15" y="1.5" width="14" height="7" rx="2" />
+			<rect class="body" x="3" y="8" width="38" height="97" rx="6" />
+			<defs>
+				<clipPath :id="clipId">
+					<rect :x="INNER_X" :y="INNER_Y" :width="INNER_W" :height="INNER_H" rx="3" />
+				</clipPath>
+			</defs>
+			<g :clip-path="`url(#${clipId})`">
+				<rect
+					v-if="gridHeight > 0"
+					class="grid-fill"
+					:x="INNER_X"
+					:y="INNER_BOTTOM - gridHeight"
+					:width="INNER_W"
+					:height="gridHeight"
+				/>
+				<rect
+					v-if="pvHeight > 0"
+					class="pv-fill"
+					:class="{ 'solid-fill': !levels.mix }"
+					:style="solidStyle"
+					:x="INNER_X"
+					:y="INNER_BOTTOM - fillHeight"
+					:width="INNER_W"
+					:height="pvHeight"
+				/>
+			</g>
 		</svg>
-		<span class="status-icon" :style="{ color }">
+		<span class="status-icon">
 			<BatteryCharge
 				:size="ICON_SIZE.M"
 				class="layer grid-icon"
@@ -57,6 +63,7 @@
 
 <script lang="ts">
 import { defineComponent, type PropType } from "vue";
+import formatter from "@/mixins/formatter";
 import { BATTERY_MODE, ICON_SIZE } from "@/types/evcc";
 import ArrowDown from "../MaterialIcon/ArrowDown.vue";
 import BatteryHoldDischarge from "../MaterialIcon/BatteryHoldDischarge.vue";
@@ -64,13 +71,13 @@ import BatteryHoldCharge from "../MaterialIcon/BatteryHoldCharge.vue";
 import BatteryCharge from "../MaterialIcon/BatteryCharge.vue";
 import BatteryDischarge from "../MaterialIcon/BatteryDischarge.vue";
 import Dot from "../MaterialIcon/Dot.vue";
+import { fillLevels } from "./batteryFill";
 
-// fixed ring geometry, computed once rather than per instance
-const SIZE = 38;
-const STROKE = Math.max(3, Math.round(SIZE * 0.1));
-const C = SIZE / 2;
-const R = (SIZE - STROKE) / 2;
-const CIRCUMFERENCE = 2 * Math.PI * R;
+const INNER_X = 8;
+const INNER_Y = 14;
+const INNER_W = 28;
+const INNER_H = 86;
+const INNER_BOTTOM = INNER_Y + INNER_H;
 
 const LOCKED_MODES: BATTERY_MODE[] = [
 	BATTERY_MODE.HOLDDISCHARGE,
@@ -79,10 +86,10 @@ const LOCKED_MODES: BATTERY_MODE[] = [
 	BATTERY_MODE.DISCHARGE,
 ];
 
-// all icon layers stay mounted and cross-fade via opacity/scale, so switching state
-// tweens instead of hard-swapping
+let nextClipId = 0;
+
 export default defineComponent({
-	name: "SocGauge",
+	name: "BatteryFill",
 	components: {
 		ArrowDown,
 		BatteryHoldDischarge,
@@ -91,16 +98,43 @@ export default defineComponent({
 		BatteryDischarge,
 		Dot,
 	},
+	mixins: [formatter],
 	props: {
 		soc: { type: Number, default: 0 },
+		pvShare: Number,
 		color: { type: String, default: "" },
 		power: { type: Number, default: 0 }, // W, + discharging / - charging
 		mode: String as PropType<BATTERY_MODE>,
 	},
 	data() {
-		return { ICON_SIZE, BATTERY_MODE, SIZE, STROKE, C, R, CIRCUMFERENCE };
+		return {
+			ICON_SIZE,
+			BATTERY_MODE,
+			INNER_X,
+			INNER_Y,
+			INNER_W,
+			INNER_H,
+			INNER_BOTTOM,
+			clipId: `battery-fill-${++nextClipId}`,
+		};
 	},
 	computed: {
+		levels() {
+			return fillLevels(this.soc, this.pvShare);
+		},
+		fillHeight(): number {
+			return INNER_H * this.levels.fill;
+		},
+		gridHeight(): number {
+			return INNER_H * this.levels.grid;
+		},
+		pvHeight(): number {
+			return INNER_H * this.levels.pv;
+		},
+		solidStyle(): Record<string, string> | undefined {
+			if (this.levels.mix || !this.color) return undefined;
+			return { fill: this.color };
+		},
 		isLocked(): boolean {
 			return LOCKED_MODES.includes(this.mode as BATTERY_MODE);
 		},
@@ -113,28 +147,74 @@ export default defineComponent({
 		isIdle(): boolean {
 			return !this.isLocked && !this.isCharging && !this.isDischarging;
 		},
-		// rests left-facing so it always swings into place instead of just fading in
 		arrowRotate(): string {
 			if (this.isCharging) return "180deg";
 			if (this.isDischarging) return "0deg";
 			return "90deg";
 		},
-		offset(): number {
-			return CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, this.soc)) / 100);
+		ariaLabel(): string {
+			const soc = this.fmtPercentage(this.soc);
+			if (!this.levels.mix) {
+				return this.$t("battery.card.fillSoc", { soc });
+			}
+			return this.$t("battery.card.fillMix", {
+				soc,
+				pvShare: this.fmtPercentage((this.pvShare ?? 0) * 100),
+				gridShare: this.fmtPercentage((1 - (this.pvShare ?? 0)) * 100),
+			});
 		},
 	},
 });
 </script>
 
 <style scoped>
-.progress {
-	transition: stroke-dashoffset var(--evcc-transition-medium) ease;
+.battery-fill {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+	justify-content: center;
+	width: 2.75rem;
+	min-height: 5.75rem;
+	height: 100%;
+	flex-shrink: 0;
+}
+.svg {
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+.nub,
+.body {
+	fill: none;
+	stroke: var(--bs-border-color);
+	stroke-width: 2.5;
+}
+.nub {
+	fill: var(--bs-border-color);
+	stroke: none;
+}
+.grid-fill {
+	fill: var(--evcc-grid);
+	transition:
+		y var(--evcc-transition-medium) ease,
+		height var(--evcc-transition-medium) ease;
+}
+.pv-fill {
+	fill: var(--evcc-pv);
+	transition:
+		y var(--evcc-transition-medium) ease,
+		height var(--evcc-transition-medium) ease;
+}
+.solid-fill {
+	fill: var(--evcc-battery);
 }
 .status-icon {
 	position: absolute;
 	inset: 0;
 	display: grid;
 	place-items: center;
+	color: var(--bs-body-color);
+	pointer-events: none;
 }
 .layer {
 	grid-area: 1 / 1;
@@ -145,6 +225,7 @@ export default defineComponent({
 	transition:
 		opacity var(--evcc-transition-medium) ease,
 		transform var(--evcc-transition-medium) ease;
+	filter: drop-shadow(0 0 1.5px var(--evcc-box));
 }
 .layer--active {
 	opacity: 1;

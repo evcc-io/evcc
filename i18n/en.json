@@ -39,6 +39,8 @@
       "configure": "Configure now",
       "discharging": "discharging",
       "energy": "Energy",
+      "fillMix": "Charge {soc}, {pvShare} solar, {gridShare} grid",
+      "fillSoc": "Charge {soc}",
       "gridCharge": "grid charging",
       "gridDischarge": "grid discharging",
       "holdCharge": "charge locked",

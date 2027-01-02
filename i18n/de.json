@@ -39,6 +39,8 @@
       "configure": "Jetzt einrichten",
       "discharging": "entlädt",
       "energy": "Energie",
+      "fillMix": "Ladestand {soc}, {pvShare} PV, {gridShare} Netz",
+      "fillSoc": "Ladestand {soc}",
       "gridCharge": "Netzladen",
       "gridDischarge": "Netzentladen",
       "holdCharge": "Ladesperre",

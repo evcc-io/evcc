@@ -1,18 +1,18 @@
 <template>
 	<Card data-testid="battery-status-card">
-		<div :class="{ 'groups--wide': wide }">
+		<div class="layout" :class="{ 'layout--stored': hasStored, 'layout--wide': wide }">
+			<BatteryFill
+				class="layout__fill"
+				:soc="soc"
+				:pv-share="pvShare"
+				:color="color"
+				:power="power"
+				:mode="controllable ? batteryMode : undefined"
+			/>
+
 			<div class="values">
 				<LabelAndValue :label="title" :color="color" align="start">
-					<h3
-						class="value m-0 fw-bold d-flex align-items-center gap-2"
-						:style="{ color }"
-					>
-						<SocGauge
-							:soc="soc"
-							:color="color"
-							:power="power"
-							:mode="controllable ? batteryMode : undefined"
-						/>
+					<h3 class="value m-0 fw-bold" :style="{ color }">
 						{{ fmtPercentage(soc) }}
 					</h3>
 				</LabelAndValue>
@@ -57,11 +57,11 @@
 					</template>
 				</LabelAndValue>
 				<LabelAndValue
-					class="text-center"
+					class="text-end"
 					:label="$t('battery.card.co2')"
 					:value="co2Value"
 					:extraValue="$t('battery.card.perKWh')"
-					align="center"
+					align="end"
 				>
 					<template v-if="!co2Value" #default>
 						<div class="text-muted small">{{ $t("energy.stat.noCo2") }}</div>
@@ -70,14 +70,6 @@
 						</router-link>
 					</template>
 				</LabelAndValue>
-				<LabelAndValue
-					v-if="solarValue"
-					class="text-end"
-					:label="$t('battery.card.pvShare')"
-					:value="solarValue"
-					:extraValue="solarEnergy"
-					align="end"
-				/>
 			</div>
 		</div>
 
@@ -97,13 +89,13 @@ import { buildQuery } from "@/configModal";
 import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import Card from "../Helper/Card.vue";
 import LabelAndValue from "../Helper/LabelAndValue.vue";
-import SocGauge from "./SocGauge.vue";
+import BatteryFill from "./BatteryFill.vue";
 import OptimizerInfo from "./OptimizerInfo.vue";
 import { BATTERY_MODE, CURRENCY, type BatteryForecast, type BatterySuggestion } from "@/types/evcc";
 
 export default defineComponent({
 	name: "BatteryStatusCard",
-	components: { Card, LabelAndValue, SocGauge, OptimizerInfo },
+	components: { Card, LabelAndValue, BatteryFill, OptimizerInfo },
 	mixins: [formatter],
 	inheritAttrs: false,
 	props: {
@@ -157,16 +149,6 @@ export default defineComponent({
 		co2Value(): string | undefined {
 			return typeof this.co2 === "number" ? this.fmtCo2Short(this.co2) : undefined;
 		},
-		solarValue(): string | undefined {
-			const { pvShare } = this;
-			return typeof pvShare === "number" ? this.fmtPercentage(pvShare * 100) : undefined;
-		},
-		solarEnergy(): string | undefined {
-			const { pvShare } = this;
-			return typeof pvShare === "number" && this.hasCapacity
-				? this.energyFmt(pvShare * this.energyKWh)
-				: undefined;
-		},
 		powerValue(): string {
 			return this.fmtW(Math.abs(this.power), POWER_UNIT.AUTO);
 		},
@@ -218,6 +200,18 @@ export default defineComponent({
 .value {
 	font-size: 18px;
 }
+.layout {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: 1rem;
+	align-items: stretch;
+}
+.layout__fill {
+	grid-row: 1;
+}
+.layout--stored .layout__fill {
+	grid-row: 1 / span 2;
+}
 .values {
 	display: grid;
 	grid-template-columns: repeat(3, 1fr);
@@ -225,28 +219,25 @@ export default defineComponent({
 	gap: 0.5rem;
 }
 .stored {
+	grid-template-columns: repeat(2, 1fr);
 	margin-top: 1rem;
 	padding-top: 1rem;
 	border-top: 1px solid var(--bs-border-color);
 }
 @media (--lg-and-up) {
 	/* card gap plus both card paddings, lines up with two device cards below */
-	.groups--wide {
-		position: relative;
-		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: 1fr;
-		gap: 4.5rem;
+	.layout--wide {
+		grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+		column-gap: 1.5rem;
 	}
-	.groups--wide .stored {
+	.layout--wide .layout__fill {
+		grid-row: 1;
+	}
+	.layout--wide .stored {
 		margin-top: 0;
 		padding-top: 0;
+		padding-left: 1.5rem;
 		border-top: 0;
-	}
-	.groups--wide .stored::before {
-		content: "";
-		position: absolute;
-		inset: 0 auto 0 50%;
 		border-left: 1px solid var(--bs-border-color);
 	}
 }
