@@ -64,9 +64,9 @@ export default defineComponent({
 	mixins: [formatter],
 	props: {
 		id: String,
-		sessionCo2PerKWh: { type: Number, default: 0 },
-		sessionPricePerKWh: { type: Number, default: 0 },
-		sessionPrice: { type: Number, default: 0 },
+		sessionCo2PerKWh: { type: Number as PropType<number | null>, default: 0 },
+		sessionPricePerKWh: { type: Number as PropType<number | null>, default: 0 },
+		sessionPrice: { type: Number as PropType<number | null>, default: 0 },
 		currency: String as PropType<CURRENCY>,
 		sessionSolarPercentage: { type: Number, default: 0 },
 		chargeRemainingDurationInterpolated: { type: Number, default: 0 },
@@ -97,6 +97,8 @@ export default defineComponent({
 			const remaining = this.chargeRemainingDurationInterpolated > 0;
 			const priced = this.tariffGrid !== undefined;
 			const co2 = this.tariffCo2 !== undefined;
+			const sessionPricePerKWh = this.sessionPricePerKWh ?? 0;
+			const sessionCo2PerKWh = this.sessionCo2PerKWh ?? 0;
 			return [
 				option("remaining", this.fmtDuration(this.chargeRemainingDurationInterpolated), {
 					available: remaining,
@@ -104,18 +106,18 @@ export default defineComponent({
 				option("finished", this.fmtHourMinute(this.finishTime), { available: remaining }),
 				option("duration", this.fmtDuration(this.chargeDurationInterpolated)),
 				option("solar", this.fmtPercentage(this.sessionSolarPercentage, 1)),
-				option("avgPrice", this.fmtAvgPrice(this.sessionPricePerKWh), {
-					valueSm: this.fmtAvgPriceShort(this.sessionPricePerKWh),
+				option("avgPrice", this.fmtAvgPrice(sessionPricePerKWh), {
+					valueSm: this.fmtAvgPriceShort(sessionPricePerKWh),
 					available: priced,
 				}),
-				option("price", this.fmtMoneyWithSymbol(this.sessionPrice, this.currency), {
+				option("price", this.fmtMoneyWithSymbol(this.sessionPrice ?? 0, this.currency), {
 					available: priced,
 				}),
-				option("co2", this.fmtCo2Medium(this.sessionCo2PerKWh), {
-					valueSm: this.fmtCo2Short(this.sessionCo2PerKWh),
+				option("co2", this.fmtCo2Medium(sessionCo2PerKWh), {
+					valueSm: this.fmtCo2Short(sessionCo2PerKWh),
 					available: co2,
 				}),
-				option("emission", this.fmtEmission(this.sessionCo2PerKWh, this.sessionEnergy), {
+				option("emission", this.fmtEmission(sessionCo2PerKWh, this.sessionEnergy), {
 					available: co2,
 				}),
 			];

@@ -351,7 +351,7 @@ export default defineComponent({
 		batteryConfigured: { type: Boolean },
 		battery: { type: Object as PropType<Battery> },
 		batteryDischargeControl: { type: Boolean },
-		batteryGridChargeLimit: { type: Number },
+		batteryGridChargeLimit: { type: Number as PropType<number | null> },
 		batteryGridChargeActive: { type: Boolean },
 		batteryMode: { type: String as PropType<BATTERY_MODE> },
 		optimizerAutomatic: { type: String as PropType<OPTIMIZER_AUTOMATIC> },
@@ -530,13 +530,14 @@ export default defineComponent({
 			);
 		},
 		batteryGridChargeLimitFmt() {
-			if (!this.batteryGridChargeLimitSet) {
+			const limit = this.batteryGridChargeLimit;
+			if (!this.batteryGridChargeLimitSet || limit == null) {
 				return undefined;
 			}
 			if (this.smartCostCo2) {
-				return this.fmtCo2Short(this.batteryGridChargeLimit);
+				return this.fmtCo2Short(limit);
 			}
-			return this.fmtPricePerKWh(this.batteryGridChargeLimit, this.currency, true);
+			return this.fmtPricePerKWh(limit, this.currency, true);
 		},
 		solarForecastExists() {
 			return !!this.forecast?.solar;

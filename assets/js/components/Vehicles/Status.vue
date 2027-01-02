@@ -106,12 +106,12 @@ export default defineComponent({
 
 		charging: Boolean,
 		chargingPlanDisabled: Boolean,
-		chargerStatusReason: String,
+		chargerStatusReason: String as PropType<string | null>,
 		connected: Boolean,
 		currency: String as PropType<CURRENCY>,
 		effectiveLimitSoc: Number,
 		effectivePlanSoc: { type: Number, default: 0 },
-		effectivePlanTime: String,
+		effectivePlanTime: String as PropType<string | null>,
 		enabled: Boolean,
 		heating: Boolean,
 		continuous: Boolean,
@@ -123,26 +123,26 @@ export default defineComponent({
 		phaseRemainingInterpolated: Number,
 		planActive: Boolean,
 		planOverrun: Number,
-		planProjectedEnd: String,
-		planProjectedStart: String,
+		planProjectedEnd: String as PropType<string | null>,
+		planProjectedStart: String as PropType<string | null>,
 		planTimeUnreachable: Boolean,
 		pvAction: { type: String, default: "" },
 		pvRemainingInterpolated: Number,
 		smartCostActive: Boolean,
 		smartCostDisabled: Boolean,
-		smartCostLimit: { type: Number, default: null },
-		smartCostNextStart: String,
+		smartCostLimit: { type: Number as PropType<number | null>, default: null },
+		smartCostNextStart: String as PropType<string | null>,
 		smartCostType: String,
 		alwaysCharge: String as PropType<ALWAYS_CHARGE>,
 		smartFeedInPriorityActive: Boolean,
 		smartFeedInPriorityDisabled: Boolean,
-		smartFeedInPriorityLimit: { type: Number, default: null },
-		smartFeedInPriorityNextStart: String,
+		smartFeedInPriorityLimit: { type: Number as PropType<number | null>, default: null },
+		smartFeedInPriorityNextStart: String as PropType<string | null>,
 		suggestion: Object as PropType<LoadpointSuggestion | null>,
 		tariffCo2: { type: Number, default: 0 },
 		tariffGrid: { type: Number, default: 0 },
 		tariffFeedIn: { type: Number, default: 0 },
-		vehicleClimaterActive: Boolean,
+		vehicleClimaterActive: Boolean as PropType<boolean | null>,
 		vehicleWelcomeActive: Boolean,
 		vehicleLimitSoc: { type: Number, default: 0 },
 		statusOverride: { type: Object as PropType<VehicleStatus>, default: undefined },
@@ -190,10 +190,8 @@ export default defineComponent({
 			return this.smartCostType !== SMART_COST_TYPE.CO2;
 		},
 		smartCostNowVisible() {
-			if (this.smartCostPrice) {
-				return this.tariffGrid <= this.smartCostLimit;
-			}
-			return this.tariffCo2 <= this.smartCostLimit;
+			const tariff = this.smartCostPrice ? this.tariffGrid : this.tariffCo2;
+			return tariff <= (this.smartCostLimit ?? 0);
 		},
 		smartCostNow() {
 			if (this.smartCostPrice) {
@@ -202,10 +200,11 @@ export default defineComponent({
 			return this.fmtCo2Short(this.tariffCo2);
 		},
 		smartCostLimitFmt() {
+			const limit = this.smartCostLimit ?? 0;
 			if (this.smartCostPrice) {
-				return this.fmtPricePerKWh(this.smartCostLimit, this.currency, true);
+				return this.fmtPricePerKWh(limit, this.currency, true);
 			}
-			return this.fmtCo2Short(this.smartCostLimit);
+			return this.fmtCo2Short(limit);
 		},
 		alwaysChargeActive(): boolean {
 			return (this.alwaysCharge ?? ALWAYS_CHARGE.OFF) !== ALWAYS_CHARGE.OFF;
@@ -214,7 +213,7 @@ export default defineComponent({
 			return this.fmtPricePerKWh(this.tariffFeedIn, this.currency, true);
 		},
 		smartFeedInPriorityLimitFmt() {
-			return this.fmtPricePerKWh(this.smartFeedInPriorityLimit, this.currency, true);
+			return this.fmtPricePerKWh(this.smartFeedInPriorityLimit ?? 0, this.currency, true);
 		},
 		chargerStatusType(): string | undefined {
 			if (this.statusOverrideActive && this.statusOverride) {
