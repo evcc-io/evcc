@@ -138,6 +138,10 @@ func SetupSchema() error {
 		return err
 	}
 
+	if err := db.Instance.Set("gorm:table_options", withoutRowid).AutoMigrate(new(forecast)); err != nil {
+		return err
+	}
+
 	return backfill()
 }
 
