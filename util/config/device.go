@@ -50,16 +50,13 @@ type configurableDevice[T any] struct {
 	cancel   context.CancelFunc
 }
 
-// NewConfigurableDevice creates a device. The optional cancel func ends the instance's context.
-func NewConfigurableDevice[T any](config *Config, instance T, cancel ...context.CancelFunc) ConfigurableDevice[T] {
-	d := &configurableDevice[T]{
+// NewConfigurableDevice creates a device. cancel ends the context of the instance and may be nil.
+func NewConfigurableDevice[T any](config *Config, instance T, cancel context.CancelFunc) ConfigurableDevice[T] {
+	return &configurableDevice[T]{
 		config:   config,
 		instance: instance,
+		cancel:   cancel,
 	}
-	if len(cancel) > 0 {
-		d.cancel = cancel[0]
-	}
-	return d
 }
 
 func (d *configurableDevice[T]) Config() Named {

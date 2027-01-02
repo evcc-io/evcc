@@ -1650,7 +1650,7 @@ func configureLoadpoints(conf globalconfig.All) error {
 			}
 		}
 
-		dev := config.NewConfigurableDevice(&conf, instance)
+		dev := config.NewConfigurableDevice(&conf, instance, nil)
 		if e := config.Loadpoints().Add(dev); e != nil && err == nil {
 			err = &DeviceError{cc.Name, e}
 		}
