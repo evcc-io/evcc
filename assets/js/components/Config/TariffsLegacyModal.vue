@@ -18,7 +18,7 @@
 	</YamlModal>
 </template>
 
-<script>
+<script lang="ts">
 import YamlModal from "./YamlModal.vue";
 import defaultYaml from "./defaultYaml/tariffs.yaml?raw";
 
