@@ -43,11 +43,16 @@ func (site *Site) updateCircuits() {
 
 // applyHemsLimits applies the HEMS dim and curtail state to the site's devices
 func (site *Site) applyHemsLimits() {
-	if site.hems == nil {
+	h := site.GetHEMS()
+	if h == nil {
+		// release the limits a HEMS removed at runtime has stated
+		if site.dimState != nil || site.curtailPercent != nil {
+			site.releaseHemsLimits()
+		}
 		return
 	}
 
-	site.dimState = site.hemsDimState()
+	site.dimState = site.hemsDimState(h)
 
 	var wg sync.WaitGroup
 
@@ -60,14 +65,27 @@ func (site *Site) applyHemsLimits() {
 	})
 
 	wg.Go(func() {
-		if hems.Curtailed(site.hems) != nil {
-			if err := site.curtailPV(site.hems.CurtailedPercent()); err != nil {
+		if hems.Curtailed(h) != nil {
+			if err := site.curtailPV(h.CurtailedPercent()); err != nil {
 				site.log.ERROR.Println(err)
 			}
 		}
 	})
 
 	wg.Wait()
+}
+
+// releaseHemsLimits undims all devices and lifts the PV curtailment, retried until applied
+func (site *Site) releaseHemsLimits() {
+	site.dimState = &dimState{}
+
+	if err := site.dimMeters(*site.dimState); err != nil {
+		site.log.ERROR.Println(err)
+	}
+
+	if err := site.curtailPV(new(100)); err != nil {
+		site.log.ERROR.Println(err)
+	}
 }
 
 // publishCircuits returns a list of circuit titles
@@ -160,8 +178,8 @@ func (site *Site) dimmers() []api.Dimmer {
 
 // hemsDimState returns the HEMS dim decision. If the configured dim powers exceed
 // the HEMS limit, all dimmers fall back to 0W.
-func (site *Site) hemsDimState() *dimState {
-	dim := hems.Dimmed(site.hems)
+func (site *Site) hemsDimState(h api.HEMS) *dimState {
+	dim := hems.Dimmed(h)
 	if dim == nil {
 		return nil
 	}
@@ -171,7 +189,7 @@ func (site *Site) hemsDimState() *dimState {
 		return res
 	}
 
-	limit := site.hems.MaxConsumptionPower()
+	limit := h.MaxConsumptionPower()
 	if limit == nil {
 		return res
 	}

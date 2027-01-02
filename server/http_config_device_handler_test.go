@@ -1,14 +1,18 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/db"
+	hemsapi "github.com/evcc-io/evcc/hems/hems"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/templates"
 	"github.com/gorilla/mux"
@@ -187,4 +191,85 @@ func TestDeleteDeviceRefs(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, stored.Data, "boost")
 	})
+}
+
+type hemsTestSite struct {
+	deleteCircuitTestSite
+	hems      *api.HEMS
+	published *any
+}
+
+func (s hemsTestSite) GetHEMS() api.HEMS     { return *s.hems }
+func (s hemsTestSite) SetHEMS(hems api.HEMS) { *s.hems = hems }
+func (s hemsTestSite) Publish(key string, val any) {
+	if s.published != nil {
+		*s.published = val
+	}
+}
+
+type testHems struct {
+	api.HEMS
+	run     chan struct{}
+	updated *func()
+}
+
+func (h testHems) Run() { close(h.run) }
+
+func (h testHems) SetUpdated(f func()) {
+	if h.updated != nil {
+		*h.updated = f
+	}
+}
+
+func (h testHems) CurtailedPercent() *int        { return new(50) }
+func (h testHems) MaxConsumptionPower() *float64 { return nil }
+func (h testHems) MaxProductionPower() *float64  { return nil }
+
+func TestHemsRuntime(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+	config.Reset()
+
+	conf, err := config.AddConfig(templates.Hems, map[string]any{}, config.WithProperties(config.Properties{Type: "custom"}))
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	var onUpdate func()
+	instance := testHems{run: make(chan struct{}), updated: &onUpdate}
+	require.NoError(t, config.Hems().Add(config.NewConfigurableDevice[hemsapi.API](&conf, instance, cancel)))
+
+	var published any
+	site := hemsTestSite{hems: new(api.HEMS), published: &published}
+
+	applyHems(site, conf.ID)
+	assert.Equal(t, api.HEMS(instance), *site.hems)
+	select {
+	case <-instance.run:
+	case <-time.After(time.Second):
+		t.Fatal("hems not started")
+	}
+
+	// status is republished when the hems updates
+	require.NotNil(t, onUpdate)
+	onUpdate()
+	status, err := json.Marshal(published)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"config":{"configured":true},"status":{"curtailed":50}}`, string(status))
+
+	// update stops the previous instance
+	ctx2, cancel2 := context.WithCancel(t.Context())
+	updated := testHems{run: make(chan struct{})}
+	factory := func(context.Context, string, map[string]any) (hemsapi.API, error) { return updated, nil }
+	require.NoError(t, updateDevice(ctx2, cancel2, conf.ID, templates.Hems, configReq{Yaml: "foo: bar"}, factory, config.Hems(), false))
+	applyHems(site, conf.ID)
+	require.Error(t, ctx.Err(), "updated hems not stopped")
+	require.NoError(t, ctx2.Err())
+	assert.Equal(t, api.HEMS(updated), *site.hems)
+
+	req := httptest.NewRequest(http.MethodDelete, "/", nil)
+	req = mux.SetURLVars(req, map[string]string{"class": "hems", "id": strconv.Itoa(conf.ID)})
+	rec := httptest.NewRecorder()
+	deleteDeviceHandler(site)(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Nil(t, *site.hems)
+	require.Error(t, ctx2.Err(), "deleted hems not stopped")
 }

@@ -84,11 +84,34 @@ func TestHemsDimState(t *testing.T) {
 			}
 
 			s := dimmerSite(ctrl, dimmers...)
-			s.hems = hems
 
-			assert.Equal(t, tc.want, s.hemsDimState())
+			assert.Equal(t, tc.want, s.hemsDimState(hems))
 		})
 	}
+}
+
+func TestReleaseHemsLimits(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	dimmer := api.NewMockDimmer(ctrl)
+	s := dimmerSite(ctrl, dimmer)
+
+	// no HEMS ever applied: devices are not touched
+	s.applyHemsLimits()
+	assert.Nil(t, s.dimState)
+
+	// HEMS removed while dimmed
+	s.dimState = &dimState{active: true}
+
+	dimmer.EXPECT().Dimmed().Return(true, nil)
+	dimmer.EXPECT().DimPower().Return(4200.0).AnyTimes()
+	dimmer.EXPECT().Dim(false, 0.0).Return(nil)
+
+	s.applyHemsLimits()
+	assert.Equal(t, &dimState{}, s.dimState)
+	assert.Equal(t, new(100), s.curtailPercent)
+
+	// released state is not applied again
+	s.applyHemsLimits()
 }
 
 func TestDimStateLimit(t *testing.T) {
