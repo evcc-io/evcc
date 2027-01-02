@@ -115,11 +115,13 @@
 	</JsonModal>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import JsonModal from "./JsonModal.vue";
 import FormRow from "./FormRow.vue";
+import type { InfluxConfig } from "@/types/evcc";
 
-export default {
+export default defineComponent({
 	name: "InfluxModal",
 	components: { FormRow, JsonModal },
 	emits: ["changed"],
@@ -127,9 +129,9 @@ export default {
 		return { v1: false };
 	},
 	methods: {
-		showV1(values) {
+		showV1(values: Pick<InfluxConfig, "user" | "password">) {
 			return this.v1 || values.user || values.password;
 		},
 	},
-};
+});
 </script>
