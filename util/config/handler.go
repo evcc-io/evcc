@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 )
 
@@ -32,7 +33,8 @@ func (cp *handler[T]) Devices() []Device[T] {
 	cp.mu.RLock()
 	defer cp.mu.RUnlock()
 
-	return cp.devices
+	// Delete shifts the slice in place
+	return slices.Clone(cp.devices)
 }
 
 // Add adds device and config
