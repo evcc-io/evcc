@@ -104,7 +104,10 @@ func (site *Site) updateVehicles(op config.Operation, dev config.Device[api.Vehi
 
 	switch op {
 	case config.OpAdd:
-		site.coordinator.Add(vehicle)
+		// disabled vehicles have no instance
+		if vehicle != nil {
+			site.coordinator.Add(vehicle)
+		}
 
 	case config.OpDelete:
 		site.coordinator.Delete(vehicle)
