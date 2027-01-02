@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/server/db/settings"
+	"github.com/evcc-io/evcc/db/settings"
 	"github.com/evcc-io/evcc/server/providerauth"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
@@ -49,10 +49,13 @@ type OAuth struct {
 	cv      string
 	ctx     context.Context
 	onlineC chan<- bool
+	redact  func(...string)
 
 	deviceFlow     bool
 	tokenRetriever func(string, *oauth2.Token) error
 	tokenStorer    func(*oauth2.Token) any
+	exchangeOpts   []oauth2.AuthCodeOption
+	loginHook      func(context.Context) error
 }
 
 func NewOAuthFromConfig(ctx context.Context, other map[string]any) (oauth2.TokenSource, error) {
@@ -104,6 +107,7 @@ func NewOAuth(ctx context.Context, name, device string, oc *oauth2.Config, opts 
 		ctx:     ctx,
 		subject: subject,
 		name:    name,
+		redact:  log.RotatingSlot(),
 	}
 
 	for _, opt := range opts {
@@ -137,6 +141,7 @@ func NewOAuth(ctx context.Context, name, device string, oc *oauth2.Config, opts 
 
 	if token.RefreshToken != "" {
 		o.token = &token
+		o.redact(token.AccessToken, token.RefreshToken)
 	}
 
 	// register auth redirect
@@ -193,11 +198,17 @@ func (o *OAuth) updateToken(token *oauth2.Token) {
 		store = o.tokenStorer(token)
 	}
 
+	// flush right away, a restart before the periodic persist would lose the login
 	if err := settings.SetJson(o.subject, store); err != nil {
+		o.log.ERROR.Printf("error saving token: %v", err)
+	} else if err := settings.Persist(); err != nil {
 		o.log.ERROR.Printf("error saving token: %v", err)
 	}
 
 	o.token = token
+
+	// keep the token out of the logs, e.g. the Authorization header when logging headers
+	o.redact(token.AccessToken, token.RefreshToken)
 
 	o.setOnline(token.Valid())
 }
@@ -218,7 +229,9 @@ func (o *OAuth) HandleCallback(params url.Values) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
-	token, err := o.oc.Exchange(o.ctx, code, oauth2.VerifierOption(o.cv))
+	opts := append([]oauth2.AuthCodeOption{oauth2.VerifierOption(o.cv)}, o.exchangeOpts...)
+
+	token, err := o.oc.Exchange(o.ctx, code, opts...)
 	if err != nil {
 		return err
 	}
@@ -230,6 +243,12 @@ func (o *OAuth) HandleCallback(params url.Values) error {
 
 // Login implements api.AuthProvider.
 func (o *OAuth) Login(state string) (string, *oauth2.DeviceAuthResponse, error) {
+	if o.loginHook != nil {
+		if err := o.loginHook(o.ctx); err != nil {
+			return "", nil, err
+		}
+	}
+
 	o.mu.Lock()
 	defer o.mu.Unlock()
 

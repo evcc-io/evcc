@@ -1,5 +1,5 @@
-import { test, expect, devices, type Page } from "@playwright/test";
-import { start, stop, baseUrl } from "./evcc";
+import { test, expect, devices, type Page, type Locator } from "@playwright/test";
+import { start, stop, baseUrl, SERVER_TZ } from "./evcc";
 import {
   expectModalVisible,
   expectModalHidden,
@@ -272,9 +272,15 @@ test.describe("columns desktop", async () => {
   });
 });
 
-const date = new Date();
-const YEAR = date.getFullYear();
-const MONTH = date.getMonth() + 1;
+// current month as the ui shows it, in the time zone of the server
+const now = new Intl.DateTimeFormat("en-US", {
+  timeZone: SERVER_TZ,
+  year: "numeric",
+  month: "numeric",
+}).formatToParts(new Date());
+const nowPart = (type: string) => Number(now.find((p) => p.type === type)?.value);
+const YEAR = nowPart("year");
+const MONTH = nowPart("month");
 
 const openDownloadMenu = async (page: Page) => {
   const toggle = page.getByRole("button", { name: "Download" });
@@ -451,25 +457,29 @@ test.describe("session details", async () => {
     await page.goto("/#/sessions?year=2023&month=5");
     await page.getByTestId("sessions-entry").nth(0).click();
     const modal = page.getByTestId("session-details");
+    const entry = page.getByTestId("sessions-entry").nth(0);
     await expectModalVisible(modal);
 
     // select guest vehicle
     await modal.getByLabel("Vehicle").selectOption("Guest vehicle");
+    await expect(entry).not.toContainText("Model 3");
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
-    page.reload();
+    await page.reload();
     await page.getByTestId("sessions-entry").nth(0).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Vehicle")).toHaveValue("");
 
     // edit carport and select known vehicle
     await modal.getByLabel("Charging point").selectOption("Carport");
+    await expect(entry).toContainText("Carport");
     await modal.getByLabel("Vehicle").selectOption("blauer e-Golf");
+    await expect(entry).toContainText("blauer e-Golf");
     await modal.getByRole("button", { name: "Close" }).click();
     await expectModalHidden(modal);
 
-    page.reload();
+    await page.reload();
     await page.getByTestId("sessions-entry").nth(0).click();
     await expectModalVisible(modal);
     await expect(modal.getByLabel("Charging point")).toHaveValue("Carport");
@@ -502,7 +512,7 @@ test.describe("session details", async () => {
 
     // item removed
     await expect(page.getByTestId("sessions-entry")).toHaveCount(3);
-    page.reload();
+    await page.reload();
     await expect(page.getByTestId("sessions-entry")).toHaveCount(3);
   });
 });
@@ -579,5 +589,45 @@ test.describe("edit odometer", async () => {
     await odometer.fill("");
     await odometer.press("Enter");
     await expect(odometer).toContainText("Add value");
+  });
+});
+
+// Y-axis labels rendered by echarts: position=right uses text-anchor=start.
+// DOM order: axis name first, then ticks bottom→top (min, ..., max).
+async function yAxis(c: Locator): Promise<string[]> {
+  const els = c.locator('svg text[text-anchor="start"]');
+  await els.first().waitFor();
+  return els.allTextContents();
+}
+
+test.describe("chart axis scale", async () => {
+  test("kWh for regular sessions", async ({ page }) => {
+    await page.goto("/#/sessions?year=2023&month=5");
+    expect((await yAxis(page.getByTestId("sessions-chart")))[0]).toBe("kWh");
+  });
+
+  test("sub-1 kWh switches to Wh, floored at 1000", async ({ page }) => {
+    await page.goto("/#/sessions?year=2023&month=7");
+    expect(await yAxis(page.getByTestId("sessions-chart"))).toEqual([
+      "Wh",
+      "0",
+      "250",
+      "500",
+      "750",
+      "1,000",
+    ]);
+  });
+
+  test("sub-1 kg CO2 switches to g, floored at 1000", async ({ page }) => {
+    await page.goto("/#/sessions?year=2023&month=7");
+    await page.getByRole("button", { name: "CO₂" }).click();
+    expect(await yAxis(page.getByTestId("sessions-chart"))).toEqual([
+      "g",
+      "0",
+      "250",
+      "500",
+      "750",
+      "1,000",
+    ]);
   });
 });

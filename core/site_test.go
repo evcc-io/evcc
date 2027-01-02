@@ -70,14 +70,62 @@ func TestSitePowerPriorityAdjustment(t *testing.T) {
 	}
 }
 
-func TestGreenShare(t *testing.T) {
+// TestSitePowerBatteryStart verifies that charging may only start off the battery
+// while the battery buffer is usable at all (#34225)
+func TestSitePowerBatteryStart(t *testing.T) {
+	for _, tc := range []struct {
+		name                   string
+		bufferSoc, bufferStart float64
+		soc                    float64
+		expBuffered, expStart  bool
+	}{
+		{"buffer off, start at full", 100, 100, 100, false, false},
+		{"buffer unset, start at full", 0, 100, 100, false, false},
+		{"buffered, start at full", 95, 100, 100, true, true},
+		{"buffered, below start", 95, 100, 98, true, false},
+		{"below buffer", 95, 100, 90, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			meter := api.NewMockMeter(ctrl)
+			meter.EXPECT().CurrentPower().Return(0.0, nil).AnyTimes()
+
+			battery := api.NewMockBattery(ctrl)
+			battery.EXPECT().Soc().Return(tc.soc, nil).AnyTimes()
+
+			var bat api.Meter = &struct {
+				api.Meter
+				api.Battery
+			}{
+				Meter:   meter,
+				Battery: battery,
+			}
+
+			site := &Site{
+				log:            util.NewLogger("foo"),
+				batteryMeters:  []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, bat)},
+				bufferSoc:      tc.bufferSoc,
+				bufferStartSoc: tc.bufferStart,
+			}
+			state, err := site.updateMeters()
+			require.NoError(t, err)
+
+			res := site.sitePower(state, 0, 0)
+			assert.Equal(t, tc.expBuffered, res.batteryBuffered, "buffered")
+			assert.Equal(t, tc.expStart, res.batteryStart, "start")
+		})
+	}
+}
+
+func TestCoveredShare(t *testing.T) {
 	tc := []struct {
-		title                                                 string
-		grid, pv, battery, home, lp                           float64
-		greenShareTotal, greenShareHome, greenShareLoadpoints float64
+		title                                        string
+		grid, pv, battery, home, lp                  float64
+		coveredTotal, coveredHome, coveredLoadpoints float64
 	}{
 		{
-			"half grid, half pv, green home",
+			"half grid, half pv, covered home",
 			1000, 1000, 0, 1000, 1000,
 			0.5, 1, 0,
 		},
@@ -102,7 +150,7 @@ func TestGreenShare(t *testing.T) {
 			0, 0, 0,
 		},
 		{
-			"half grid, half battery, green home",
+			"half grid, half battery, covered home",
 			1000, 0, 1000, 1000, 1000,
 			0.5, 1, 0,
 		},
@@ -172,40 +220,55 @@ func TestGreenShare(t *testing.T) {
 		}
 
 		totalPower := tc.grid + tc.pv + max(0, tc.battery)
-		greenShareTotal := s.greenShare(0, totalPower)
-		if greenShareTotal != tc.greenShareTotal {
-			t.Errorf("greenShareTotal wanted %.3f, got %.3f", tc.greenShareTotal, greenShareTotal)
+		covered := func(from, to float64) float64 {
+			pv, battery := s.sourceShares(from, to)
+			return pv + battery
 		}
-		greenShareHome := s.greenShare(0, tc.home)
-		if greenShareHome != tc.greenShareHome {
-			t.Errorf("greenShareHome wanted %.3f, got %.3f", tc.greenShareHome, greenShareHome)
+		coveredTotal := covered(0, totalPower)
+		if coveredTotal != tc.coveredTotal {
+			t.Errorf("coveredTotal wanted %.3f, got %.3f", tc.coveredTotal, coveredTotal)
 		}
-		greenShareLoadpoints := s.greenShare(tc.home+max(0, -tc.battery), totalPower)
-		if greenShareLoadpoints != tc.greenShareLoadpoints {
-			t.Errorf("greenShareLoadpoints wanted %.3f, got %.3f", tc.greenShareLoadpoints, greenShareLoadpoints)
+		coveredHome := covered(0, tc.home)
+		if coveredHome != tc.coveredHome {
+			t.Errorf("coveredHome wanted %.3f, got %.3f", tc.coveredHome, coveredHome)
+		}
+		coveredLoadpoints := covered(tc.home+max(0, -tc.battery), totalPower)
+		if coveredLoadpoints != tc.coveredLoadpoints {
+			t.Errorf("coveredLoadpoints wanted %.3f, got %.3f", tc.coveredLoadpoints, coveredLoadpoints)
 		}
 	}
 }
 
 func TestRequiredBatteryMode(t *testing.T) {
 	tc := []struct {
-		gridChargeActive bool
-		mode, res        api.BatteryMode
+		gridChargeActive    bool
+		gridDischargeActive bool
+		mode, res           api.BatteryMode
 	}{
-		{false, api.BatteryUnknown, api.BatteryUnknown}, // ignore
-		{false, api.BatteryNormal, api.BatteryUnknown},  // ignore
-		{false, api.BatteryHold, api.BatteryNormal},
-		{false, api.BatteryCharge, api.BatteryNormal},
+		{false, false, api.BatteryUnknown, api.BatteryUnknown}, // ignore
+		{false, false, api.BatteryNormal, api.BatteryUnknown},  // ignore
+		{false, false, api.BatteryHoldDischarge, api.BatteryNormal},
+		{false, false, api.BatteryCharge, api.BatteryNormal},
 
-		{true, api.BatteryUnknown, api.BatteryCharge},
-		{true, api.BatteryNormal, api.BatteryCharge},
-		{true, api.BatteryHold, api.BatteryCharge},
-		{true, api.BatteryCharge, api.BatteryUnknown}, // ignore
+		{true, false, api.BatteryUnknown, api.BatteryCharge},
+		{true, false, api.BatteryNormal, api.BatteryCharge},
+		{true, false, api.BatteryHoldDischarge, api.BatteryCharge},
+		{true, false, api.BatteryCharge, api.BatteryUnknown}, // ignore
+
+		// grid discharge (feed-in arbitrage)
+		{false, true, api.BatteryUnknown, api.BatteryDischarge},
+		{false, true, api.BatteryNormal, api.BatteryDischarge},
+		{false, true, api.BatteryHoldDischarge, api.BatteryDischarge},
+		{false, true, api.BatteryDischarge, api.BatteryUnknown}, // ignore
+		{false, true, api.BatteryCharge, api.BatteryDischarge},
+
+		// grid charge wins over grid discharge when both active
+		{true, true, api.BatteryNormal, api.BatteryCharge},
 	}
 
 	{
 		// no battery
-		res := new(Site).requiredBatteryMode(true, api.Rate{})
+		res := new(Site).requiredBatteryMode(true, false, api.Rate{})
 		assert.Equal(t, api.BatteryUnknown, res, "expected %s, got %s", api.BatteryUnknown, res)
 	}
 
@@ -213,11 +276,36 @@ func TestRequiredBatteryMode(t *testing.T) {
 		t.Logf("%+v", tc)
 
 		s := &Site{
+			log:           util.NewLogger("foo"),
 			batteryMeters: []config.Device[api.Meter]{nil},
 			batteryMode:   tc.mode,
 		}
 
-		res := s.requiredBatteryMode(tc.gridChargeActive, api.Rate{})
+		res := s.requiredBatteryMode(tc.gridChargeActive, tc.gridDischargeActive, api.Rate{})
 		assert.Equal(t, tc.res, res, "expected %s, got %s", tc.res, res)
 	}
+}
+
+// nil instance marks a device disabled at runtime by a forced config update
+func TestSiteSkipsDisabledDevices(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	pv := api.NewMockMeter(ctrl)
+	pv.EXPECT().CurrentPower().Return(2e3, nil)
+
+	site := NewSite()
+	site.log = util.NewLogger("foo")
+	site.gridMeter = config.NewStaticDevice(config.Named{Name: "grid"}, api.Meter(nil))
+	site.curtailers = []config.Device[api.Curtailer]{config.NewStaticDevice(config.Named{Name: "curtailer"}, api.Curtailer(nil))}
+
+	mm := site.collectMeters("pv", []config.Device[api.Meter]{
+		config.NewStaticDevice(config.Named{Name: "pv1"}, api.Meter(pv)),
+		config.NewStaticDevice(config.Named{Name: "pv2"}, api.Meter(nil)),
+	})
+	require.Len(t, mm, 2)
+	assert.Equal(t, 2e3, mm[0].Power)
+	assert.Equal(t, types.Measurement{Name: "pv2"}, mm[1])
+
+	assert.Error(t, site.updateGridMeter())
+	assert.Empty(t, site.curtailables())
 }

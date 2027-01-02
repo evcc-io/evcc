@@ -1,5 +1,5 @@
 <template>
-	<div v-for="(plan, index) in plans" :key="index" data-testid="plan-entry">
+	<div v-for="(plan, index) in plans" :key="`${plans.length}-${index}`" data-testid="plan-entry">
 		<div>
 			<ChargingPlanRepeatingSettings
 				:showHeader="index === 0"
@@ -63,7 +63,6 @@ export default defineComponent({
 				time: DEFAULT_TARGET_TIME,
 				soc: DEFAULT_TARGET_SOC,
 				active: false,
-				tz: this.timezone(),
 			};
 
 			// update the plan without storing non-applied changes from other plans

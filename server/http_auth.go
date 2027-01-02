@@ -3,11 +3,13 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/evcc-io/evcc/util/auth"
+	"github.com/evcc-io/evcc/util/templates"
 	"github.com/gorilla/mux"
 )
 
@@ -186,7 +188,8 @@ func logoutHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func ensureAuthHandler(authObject auth.Auth) mux.MiddlewareFunc {
+// EnsureAuthHandler returns middleware that rejects unauthenticated requests
+func EnsureAuthHandler(authObject auth.Auth) mux.MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if next == nil {
@@ -243,14 +246,14 @@ func regenerateApiKeyHandler(authObject auth.Auth) http.HandlerFunc {
 }
 
 // requireCriticalConfigAuth guards script-plugin configs: API key passes; session users must supply the admin password.
-func requireCriticalConfigAuth(w http.ResponseWriter, r *http.Request, authObject auth.Auth, req configReq) bool {
-	if authObject.GetAuthMode() == auth.Disabled || !configHasCriticalPlugin(req) {
+func requireCriticalConfigAuth(w http.ResponseWriter, r *http.Request, authObject auth.Auth, class templates.Class, req configReq) bool {
+	if authObject.GetAuthMode() == auth.Disabled || !configHasCriticalPlugin(class, req) {
 		return true
 	}
 	if key := apiKeyFromRequest(r); key != "" && authObject.ValidateApiKey(key) {
 		return true
 	}
-	if !authObject.IsAdminPasswordValid(r.Header.Get("X-Admin-Password")) {
+	if !authObject.IsAdminPasswordValid(headerPassword(r, "X-Admin-Password")) {
 		jsonError(w, http.StatusPreconditionRequired, errors.New("admin password required"))
 		return false
 	}
@@ -286,7 +289,7 @@ func ensureDbAuth(authObject auth.Auth) mux.MiddlewareFunc {
 				return
 			}
 
-			if !authObject.IsAdminPasswordValid(r.Header.Get("X-Admin-Password")) {
+			if !authObject.IsAdminPasswordValid(headerPassword(r, "X-Admin-Password")) {
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return
 			}
@@ -294,4 +297,14 @@ func ensureDbAuth(authObject auth.Auth) mux.MiddlewareFunc {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// headerPassword returns the password from a request header.
+// Clients send non-ASCII passwords as RFC 2047 encoded word, header values carry nothing else reliably.
+func headerPassword(r *http.Request, name string) string {
+	value := r.Header.Get(name)
+	if decoded, err := new(mime.WordDecoder).DecodeHeader(value); err == nil {
+		return decoded
+	}
+	return value
 }

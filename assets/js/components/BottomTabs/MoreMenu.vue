@@ -6,6 +6,9 @@
 		<button type="button" class="dropdown-item" @click="openHelpModal">
 			{{ $t("header.needHelp") }}
 		</button>
+		<router-link class="dropdown-item" to="/issue" active-class="active">
+			{{ $t("issue.title") }}
+		</router-link>
 		<button
 			type="button"
 			class="dropdown-item d-flex align-items-center"
@@ -69,6 +72,10 @@
 			<span v-if="showConfigBadge" class="circle-badge me-1" :class="badgeClass"></span>
 			{{ $t("config.main.title") }}
 		</router-link>
+		<!-- full page load, served by the backend proxy -->
+		<a v-if="customExtTitle" class="dropdown-item" href="./ext/">
+			{{ customExtTitle }}
+		</a>
 		<router-link
 			v-if="optimizeAvailable"
 			class="dropdown-item"
@@ -77,8 +84,14 @@
 		>
 			Optimize 🧪
 		</router-link>
-		<router-link v-if="experimental" class="dropdown-item" to="/history" active-class="active">
-			{{ $t("main.history.title") }} 🧪
+		<!-- the menu opens upwards, the tab that moved here on phones stays closest to the bar -->
+		<router-link
+			v-if="hideSessions"
+			class="dropdown-item d-sm-none"
+			to="/sessions"
+			active-class="active"
+		>
+			{{ $t("tabBar.sessions") }}
 		</router-link>
 	</div>
 </template>
@@ -96,7 +109,7 @@ import {
 import settings from "@/settings";
 import { isUserConfigError } from "@/utils/fatal";
 import { defineComponent, type PropType } from "vue";
-import type { FatalError, Sponsor, EvOpt, AuthProviders, Vehicle } from "@/types/evcc";
+import type { FatalError, Sponsor, AuthProviders, Vehicle } from "@/types/evcc";
 
 export default defineComponent({
 	name: "MoreMenu",
@@ -107,11 +120,14 @@ export default defineComponent({
 		sponsor: { type: Object as PropType<Sponsor>, default: () => ({}) },
 		fatal: { type: Array as PropType<FatalError[]>, default: () => [] },
 		experimental: Boolean,
+		hideSessions: Boolean,
 		authDisabled: Boolean,
-		evopt: { type: Object as PropType<EvOpt>, required: false },
+		optimizer: Boolean,
 		installed: String,
 		availableVersion: String,
 		customBrand: String,
+		customExtTitle: String,
+		timezoneMissing: Boolean,
 	},
 	emits: ["close"],
 	data() {
@@ -134,7 +150,7 @@ export default defineComponent({
 			return !!this.sponsor?.status?.expiresSoon;
 		},
 		showConfigBadge() {
-			return this.sponsorExpires || isUserConfigError(this.fatal);
+			return this.sponsorExpires || isUserConfigError(this.fatal) || this.timezoneMissing;
 		},
 		badgeClass() {
 			if (this.fatal.length > 0) {
@@ -156,7 +172,7 @@ export default defineComponent({
 			);
 		},
 		optimizeAvailable() {
-			return !!this.evopt && this.experimental;
+			return this.optimizer && this.experimental;
 		},
 		showLogout() {
 			return !this.authDisabled && isLoggedIn();

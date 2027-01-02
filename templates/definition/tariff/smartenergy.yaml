@@ -1,4 +1,5 @@
 template: smartenergy
+link: https://www.smartenergy.at/smartcontrol
 products:
   - brand: SmartEnergy
     description:
@@ -7,6 +8,8 @@ group: price
 countries: ["AT"]
 requirements:
   evcc: ["skiptest"]
+protocols: [http]
+cloud: true
 params:
   - preset: tariff-base
 render: |

@@ -1,7 +1,6 @@
 package vehicle
 
 import (
-	"context"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -9,14 +8,13 @@ import (
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/transport"
 	"github.com/evcc-io/evcc/vehicle/tesla"
-	teslaclient "github.com/evcc-io/tesla-proxy-client"
 )
 
 // Tesla is an api.Vehicle implementation for Tesla cars using the official Tesla vehicle-command api.
 type Tesla struct {
 	*embed
 	*tesla.Provider
-	*tesla.Controller
+	tesla.Commander
 }
 
 func init() {
@@ -48,19 +46,17 @@ func NewTeslaFromConfig(other map[string]any) (api.Vehicle, error) {
 	}
 
 	log := util.NewLogger("tesla").Redact(
-		cc.Tokens.Access, cc.Tokens.Refresh, cc.ProxyToken,
-		cc.Credentials.ID, cc.Credentials.Secret,
-	)
+		cc.ProxyToken, cc.Credentials.ID, cc.Credentials.Secret,
+	).Redact(cc.Tokens.Secrets()...)
 
 	fleet, err := cc.FleetConfig.Client(log)
 	if err != nil {
 		return nil, err
 	}
-	tc := fleet.Client
 
 	vehicle, err := ensureVehicleEx(
-		cc.VIN, tc.Vehicles,
-		func(v *tesla.Vehicle) (string, error) {
+		cc.VIN, fleet.Vehicles,
+		func(v tesla.Vehicle) (string, error) {
 			return v.Vin, nil
 		},
 	)
@@ -68,25 +64,34 @@ func NewTeslaFromConfig(other map[string]any) (api.Vehicle, error) {
 		return nil, err
 	}
 
-	// proxy client
-	pc := request.NewClient(log)
-	pc.Transport = &transport.Decorator{
-		Decorator: transport.DecorateHeaders(map[string]string{
-			"X-Authorization": "Bearer " + cc.ProxyToken,
-		}),
-		Base: fleet.HTTPClient.Transport,
-	}
+	var controller tesla.Commander
 
-	tcc, err := teslaclient.NewClient(context.Background(), teslaclient.WithClient(pc))
-	if err != nil {
-		return nil, err
+	if cc.Interactive() {
+		key, err := tesla.SigningKey()
+		if err != nil {
+			return nil, err
+		}
+
+		if controller, err = tesla.NewSignedController(fleet, key, vehicle.Vin); err != nil {
+			return nil, err
+		}
+	} else {
+		// proxy client
+		pc := request.NewClient(log)
+		pc.Transport = &transport.Decorator{
+			Decorator: transport.DecorateHeaders(map[string]string{
+				"X-Authorization": "Bearer " + cc.ProxyToken,
+			}),
+			Base: fleet.Transport,
+		}
+
+		controller = tesla.NewController(tesla.NewAPI(log, pc, cc.CommandProxy), vehicle.Vin)
 	}
-	tcc.SetBaseUrl(cc.CommandProxy)
 
 	v := &Tesla{
-		embed:      &cc.embed,
-		Provider:   tesla.NewProvider(vehicle, cc.Cache),
-		Controller: tesla.NewController(vehicle.WithClient(tcc)),
+		embed:     &cc.embed,
+		Provider:  tesla.NewProvider(fleet, vehicle.Vin, cc.Cache),
+		Commander: controller,
 	}
 
 	v.fromVehicle(vehicle.DisplayName, 0)

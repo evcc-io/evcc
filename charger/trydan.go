@@ -29,7 +29,10 @@ import (
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
 	"github.com/evcc-io/evcc/util/sponsor"
+	"github.com/hashicorp/go-version"
 )
+
+var trydanDynamicOffVersion = version.Must(version.NewVersion("2.5.2"))
 
 type RealTimeData struct {
 	ID                 string  `json:"ID"`
@@ -134,16 +137,24 @@ func NewTrydan(uri string, cache time.Duration) (api.Charger, error) {
 		return nil, err
 	}
 
-	// Permanently pause the chargers internal Dynamic Power Control to let evcc take over
-	// charging power control. It is not disabled entirely since the charger would then stop
-	// returning power readings.
+	// Let evcc take over charging power control from the charger's internal Dynamic Power Control
 	if data.Dynamic == 1 {
-		if err := c.setValue("PauseDynamic", 1); err != nil {
+		if err := c.setValue(data.dynamicControlParam()); err != nil {
 			return nil, err
 		}
 	}
 
 	return c, nil
+}
+
+// dynamicControlParam returns the write that hands power control to evcc. Firmware 2.5.2 ignores
+// Intensity while Dynamic is enabled, even if paused. Older firmware stops returning power
+// readings with Dynamic disabled, so it is only paused there.
+func (data RealTimeData) dynamicControlParam() (string, int) {
+	if v, err := version.NewVersion(data.FirmwareVersion); err == nil && v.GreaterThanOrEqual(trydanDynamicOffVersion) {
+		return "Dynamic", 0
+	}
+	return "PauseDynamic", 1
 }
 
 // Status implements the api.Charger interface

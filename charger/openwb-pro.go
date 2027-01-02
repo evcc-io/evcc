@@ -82,13 +82,7 @@ func NewOpenWBPro(ctx context.Context, uri string, cache time.Duration) (*OpenWB
 }
 
 func (wb *OpenWBPro) heartbeat(ctx context.Context, log *util.Logger) {
-	for tick := time.Tick(30 * time.Second); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, 30*time.Second) {
 		if _, err := wb.statusG.Get(); err != nil {
 			log.ERROR.Printf("heartbeat: %v", err)
 		}
@@ -170,6 +164,14 @@ var _ api.MeterEnergy = (*OpenWBPro)(nil)
 func (wb *OpenWBPro) TotalEnergy() (float64, error) {
 	res, err := wb.statusG.Get()
 	return res.Imported / 1e3, err
+}
+
+var _ api.MeterReturnEnergy = (*OpenWBPro)(nil)
+
+// ReturnEnergy implements the api.MeterReturnEnergy interface
+func (wb *OpenWBPro) ReturnEnergy() (float64, error) {
+	res, err := wb.statusG.Get()
+	return res.Exported / 1e3, err
 }
 
 // getPhaseValues returns phase values

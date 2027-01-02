@@ -3,8 +3,10 @@ package sma
 import (
 	"maps"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"gitlab.com/bboehmke/sunny"
 )
@@ -13,9 +15,26 @@ import (
 type Device struct {
 	*sunny.Device
 
-	log    *util.Logger
-	values *util.Monitor[map[sunny.ValueID]any]
-	once   sync.Once
+	log      *util.Logger
+	values   *util.Monitor[map[sunny.ValueID]any]
+	password atomic.Value
+	once     sync.Once
+}
+
+// SetPassword sets the password for device communication
+func (d *Device) SetPassword(password string) {
+	d.password.Store(password)
+	d.Device.SetPassword(password)
+}
+
+// polled returns true if values have been received
+func (d *Device) polled() bool {
+	select {
+	case <-d.values.Done():
+		return true
+	default:
+		return false
+	}
 }
 
 // Run starts the receive loop once per device
@@ -74,4 +93,14 @@ func AsFloat(value any) float64 {
 		util.NewLogger("sma").WARN.Printf("unknown value type: %T", value)
 		return 0
 	}
+}
+
+// AsEnergy converts an energy counter, reporting a counter without valid reading as unavailable instead of zero
+func AsEnergy(values map[sunny.ValueID]any, id sunny.ValueID) (float64, error) {
+	v, ok := values[id]
+	if !ok {
+		return 0, api.ErrNotAvailable
+	}
+
+	return AsFloat(v), nil
 }

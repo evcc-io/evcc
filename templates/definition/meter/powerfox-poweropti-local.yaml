@@ -1,0 +1,48 @@
+template: powerfox-poweropti-local
+products:
+  - brand: Powerfox
+    description:
+      de: Poweropti (lokal)
+      en: Poweropti (local)
+requirements:
+  description:
+    de: Die lokale Schnittstelle erfordert Firmware 2.0.2 oder neuer. Der poweropti braucht Zugriff auf einen NTP-Server, die Cloud-Verbindung ist nicht notwendig.
+    en: The local interface requires firmware 2.0.2 or newer. The poweropti needs access to an NTP server, the cloud connection is not required.
+protocols: [http]
+params:
+  - name: usage
+    choice: ["grid", "pv"]
+  - name: host
+    example: powerfox.local
+  - name: apikey
+    deprecated: true
+  - name: cache
+    default: 5s
+render: |
+  {{- define "tnerruc" }}
+    source: http
+    method: POST
+    uri: http://{{ .host }}/rpc
+    headers:
+      - Content-Type: application/json
+    # firmware 2.0.2 renamed the "current" key to its reverse; payload: "? unixtime power 1.8.0 1.8.1 1.8.2 2.8.0"
+    body: '{"jsonrpc":"2.0","id":1,"method":"getConfig","params":{"key":"tnerruc"}}'
+    cache: {{ .cache }}
+  {{- end }}
+  type: custom
+  power:
+  {{- template "tnerruc" . }}
+    jq: .result | @base64d | [scan("\\S+")] | .[2] | tonumber
+  {{- if eq .usage "pv" }}
+    scale: -1
+  {{- end }}
+  {{- if eq .usage "grid" }}
+  energy:
+  {{- template "tnerruc" . }}
+    jq: .result | @base64d | [scan("\\S+")] | .[3] | tonumber
+    scale: 0.001
+  returnenergy:
+  {{- template "tnerruc" . }}
+    jq: .result | @base64d | [scan("\\S+")] | .[6] | tonumber
+    scale: 0.001
+  {{- end }}

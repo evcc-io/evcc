@@ -7,16 +7,17 @@ import (
 	"testing"
 	"time"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	eglpc "github.com/enbility/eebus-go/usecases/eg/lpc"
-	eglpp "github.com/enbility/eebus-go/usecases/eg/lpp"
-	egmocks "github.com/enbility/eebus-go/usecases/mocks"
-	spineapi "github.com/enbility/spine-go/api"
-	spinemocks "github.com/enbility/spine-go/mocks"
-	"github.com/enbility/spine-go/model"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	eglpc "github.com/evcc-io/eebus-go/usecases/eg/lpc"
+	eglpp "github.com/evcc-io/eebus-go/usecases/eg/lpp"
+	egmocks "github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
+	spineapi "github.com/evcc-io/spine-go/api"
+	spinemocks "github.com/evcc-io/spine-go/mocks"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -33,6 +34,7 @@ func newEGMeter(t *testing.T) (*EEBus, *egmocks.EgLPCInterface, *egmocks.EgLPPIn
 		ctx:         t.Context(),
 		log:         util.NewLogger("eebus-eg-test"),
 		eg:          &eebus.EnergyGuard{EgLPCInterface: lpc, EgLPPInterface: lpp},
+		connector:   eebus.NewConnector(),
 		egLpcEntity: entity,
 		egLppEntity: entity,
 	}
@@ -88,8 +90,61 @@ func TestLPC_EGMessages_ConsumptionLimit(t *testing.T) {
 				Run(ackWrite).
 				Return(new(model.MsgCounterType), nil)
 
-			assert.NoError(t, c.Dim(tc.dim))
+			assert.NoError(t, c.dim(tc.dim, 0))
 		})
+	}
+}
+
+// Dim writes the residual dim power while dimmed and 0W on release.
+func TestLPC_Dim_Limit(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		dim   bool
+		limit float64
+		want  ucapi.LoadLimit
+	}{
+		{"dimmed", true, 4200, ucapi.LoadLimit{Value: 4200, IsActive: true}},
+		{"released", false, 4200, ucapi.LoadLimit{Value: 0, IsActive: false}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, lpc, _, entity := newEGMeter(t)
+			lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(true)
+			lpc.EXPECT().WriteConsumptionLimit(entity, tc.want, mock.Anything).Run(ackWrite).Return(new(model.MsgCounterType), nil)
+
+			require.NoError(t, c.dim(tc.dim, tc.limit))
+
+			dimmed, limit := c.lastDimmed()
+			assert.Equal(t, tc.dim, dimmed)
+			assert.Equal(t, tc.want.Value, limit)
+		})
+	}
+}
+
+// A configured dim power is stated as failsafe limit after the initial limit.
+func TestLPC_FailsafeLimit(t *testing.T) {
+	c, lpc, _, entity := newEGMeter(t)
+	c.egLpcEntity = nil
+	c.dimPower = 4200
+
+	written := make(chan float64, 1)
+	lpc.EXPECT().RemoteEntitiesScenarios().Return([]eebusapi.RemoteEntityScenarios{{Entity: entity}})
+	lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(true)
+	lpc.EXPECT().WriteConsumptionLimit(entity, mock.Anything, mock.Anything).Run(ackWrite).Return(new(model.MsgCounterType), nil)
+	lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCFailsafe).Return(true)
+	lpc.EXPECT().
+		WriteFailsafeConsumptionActivePowerLimit(entity, 4200.0, mock.Anything).
+		Run(func(_ spineapi.EntityRemoteInterface, value float64, _ func(model.ResultDataType, model.MsgCounterType)) {
+			written <- value
+		}).
+		Return(new(model.MsgCounterType), nil)
+
+	c.UseCaseEvent(nil, entity, eglpc.UseCaseSupportUpdate)
+
+	select {
+	case value := <-written:
+		assert.Equal(t, 4200.0, value)
+	case <-time.After(time.Second):
+		t.Fatal("no failsafe limit written after connect")
 	}
 }
 
@@ -105,7 +160,7 @@ func TestLPC_Dim_WriteRejected(t *testing.T) {
 		}).
 		Return(new(model.MsgCounterType), nil)
 
-	assert.Error(t, c.Dim(true))
+	assert.Error(t, c.dim(true, 0))
 }
 
 // Dim is gated: no announced LPC scenario, or no connected entity → ErrNotAvailable.
@@ -114,14 +169,14 @@ func TestLPC_Dim_Gating(t *testing.T) {
 		c, lpc, _, entity := newEGMeter(t)
 		lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(false)
 
-		assert.ErrorIs(t, c.Dim(true), api.ErrNotAvailable)
+		assert.ErrorIs(t, c.dim(true, 0), api.ErrNotAvailable)
 	})
 
 	t.Run("entity_not_connected", func(t *testing.T) {
 		c, _, _, _ := newEGMeter(t)
 		c.egLpcEntity = nil
 
-		assert.ErrorIs(t, c.Dim(true), api.ErrNotAvailable)
+		assert.ErrorIs(t, c.dim(true, 0), api.ErrNotAvailable)
 	})
 }
 
@@ -143,7 +198,7 @@ func TestLPC_Dimmed(t *testing.T) {
 			lpc.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPCLimit).Return(true)
 			lpc.EXPECT().ConsumptionLimit(entity).Return(tc.limit, nil)
 
-			got, err := c.Dimmed()
+			got, err := c.dimmed()
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
@@ -176,7 +231,7 @@ func TestLPP_EGMessages_ProductionLimit(t *testing.T) {
 				}).
 				Return(new(model.MsgCounterType), nil)
 
-			assert.NoError(t, c.SetCurtailPercent(tc.percent))
+			assert.NoError(t, c.setCurtailPercent(tc.percent))
 		})
 	}
 }
@@ -194,7 +249,7 @@ func TestLPP_Curtail_WriteRejected(t *testing.T) {
 		}).
 		Return(new(model.MsgCounterType), nil)
 
-	assert.Error(t, c.SetCurtailPercent(0))
+	assert.Error(t, c.setCurtailPercent(0))
 }
 
 // SetCurtailPercent is gated the same way as Dim.
@@ -203,14 +258,14 @@ func TestLPP_SetCurtailPercent_Gating(t *testing.T) {
 		c, _, lpp, entity := newEGMeter(t)
 		lpp.EXPECT().IsScenarioAvailableAtEntity(entity, eebus.LPPLimit).Return(false)
 
-		assert.ErrorIs(t, c.SetCurtailPercent(0), api.ErrNotAvailable)
+		assert.ErrorIs(t, c.setCurtailPercent(0), api.ErrNotAvailable)
 	})
 
 	t.Run("entity_not_connected", func(t *testing.T) {
 		c, _, _, _ := newEGMeter(t)
 		c.egLppEntity = nil
 
-		assert.ErrorIs(t, c.SetCurtailPercent(0), api.ErrNotAvailable)
+		assert.ErrorIs(t, c.setCurtailPercent(0), api.ErrNotAvailable)
 	})
 }
 
@@ -235,7 +290,7 @@ func TestLPP_CurtailedPercent(t *testing.T) {
 				lpp.EXPECT().ProductionNominalMax(entity).Return(5000.0, nil)
 			}
 
-			got, err := c.CurtailedPercent()
+			got, err := c.curtailedPercent()
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
@@ -254,7 +309,7 @@ func TestLPP_CurtailedPercent_RoundTrip(t *testing.T) {
 			Return(ucapi.LoadLimit{IsActive: true, Value: -float64(percent) / 100 * nominal}, nil)
 		lpp.EXPECT().ProductionNominalMax(entity).Return(nominal, nil)
 
-		got, err := c.CurtailedPercent()
+		got, err := c.curtailedPercent()
 		require.NoError(t, err)
 		assert.Equal(t, percent, got)
 	}
@@ -267,7 +322,7 @@ func TestLPP_CurtailedPercent_NoNominal(t *testing.T) {
 	lpp.EXPECT().ProductionLimit(entity).Return(ucapi.LoadLimit{IsActive: true, Value: -2000}, nil)
 	lpp.EXPECT().ProductionNominalMax(entity).Return(0.0, api.ErrNotAvailable)
 
-	_, err := c.CurtailedPercent()
+	_, err := c.curtailedPercent()
 	assert.ErrorIs(t, err, api.ErrNotAvailable)
 }
 
@@ -285,6 +340,7 @@ func TestLPC_LPP_InitialLimit(t *testing.T) {
 			Run(captureWrite(written)).
 			Return(new(model.MsgCounterType), nil)
 
+		lpc.EXPECT().RemoteEntitiesScenarios().Return([]eebusapi.RemoteEntityScenarios{{Entity: entity}})
 		c.UseCaseEvent(nil, entity, eglpc.UseCaseSupportUpdate)
 
 		assert.Equal(t, ucapi.LoadLimit{Value: 0, IsActive: false}, awaitLimit(t, written))
@@ -302,6 +358,7 @@ func TestLPC_LPP_InitialLimit(t *testing.T) {
 			Run(captureWrite(written)).
 			Return(new(model.MsgCounterType), nil)
 
+		lpp.EXPECT().RemoteEntitiesScenarios().Return([]eebusapi.RemoteEntityScenarios{{Entity: entity}})
 		c.UseCaseEvent(nil, entity, eglpp.UseCaseSupportUpdate)
 
 		assert.Equal(t, ucapi.LoadLimit{Value: 0, IsActive: false}, awaitLimit(t, written))
@@ -321,4 +378,17 @@ func TestLPC_LPP_NonCoverage(t *testing.T) {
 			t.Skip("not applicable: covered by eebus-go or the evcc HEMS/charger, not the grid meter")
 		})
 	}
+}
+
+// a removed limit entity must not be written to any more
+func TestLimitEntityRemoved(t *testing.T) {
+	c, lpc, lpp, entity := newEGMeter(t)
+
+	lpc.EXPECT().RemoteEntitiesScenarios().Return(nil)
+	c.UseCaseEvent(nil, entity, eglpc.UseCaseSupportUpdate)
+	assert.Nil(t, c.egLpcEntity)
+
+	lpp.EXPECT().RemoteEntitiesScenarios().Return(nil)
+	c.UseCaseEvent(nil, entity, eglpp.UseCaseSupportUpdate)
+	assert.Nil(t, c.egLppEntity)
 }

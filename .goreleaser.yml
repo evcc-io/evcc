@@ -16,8 +16,7 @@ builds:
       - -trimpath
       - -tags=release
     ldflags:
-      # the package version carries a timestamp for ordering, the reported version does not
-      - -X github.com/evcc-io/evcc/util.Version={{ if .IsSnapshot }}{{ incminor .Tag }}-dev+{{ .ShortCommit }}{{ else }}{{ .Version }}{{ end }} -s -w
+      - -X github.com/evcc-io/evcc/util.Version={{ .Version }} -s -w
     env:
       - CGO_ENABLED=0
     goos:
@@ -35,12 +34,6 @@ builds:
         goarch: arm
       - goos: windows
         goarch: arm64
-    overrides:
-      - goos: windows
-        goarch: amd64
-        flags:
-          - -trimpath
-          - -tags=release,timetzdata
 
 env:
   - CGO_ENABLED=0
@@ -76,11 +69,22 @@ notarize:
 checksum:
   name_template: "checksums.txt"
 
+# keyless signature bound to the release workflow identity, covers all assets
+# through the checksums
+signs:
+  - cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --bundle=${signature}
+      - ${artifact}
+      - --yes
+
 snapshot:
-  # semver pre-release of the upcoming version. The timestamp makes the package
-  # version increase monotonically: apt compares it numerically, while the commit
-  # alone would sort randomly.
-  version_template: "{{ incminor .Version }}-dev.{{ .Timestamp }}+{{ .ShortCommit }}"
+  # semver pre-release of the upcoming version, the timestamp keeps the package
+  # version increasing monotonically for apt
+  version_template: "{{ incminor .Version }}-dev.{{ .Timestamp }}"
 
 changelog:
   sort: asc
@@ -123,6 +127,9 @@ nfpms:
     formats:
       - deb
 
+    deb:
+      compression: xz # a sixth smaller than gzip, readable by every dpkg
+
     dependencies:
       - adduser
       - ucf
@@ -146,6 +153,6 @@ homebrew_casks:
       name: andig
       email: info@evcc.io
     homepage: "https://evcc.io"
-    description: "Sonne tanken ☀️🚘"
+    description: "smart charging"
     binaries:
       - evcc

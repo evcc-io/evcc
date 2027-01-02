@@ -83,9 +83,8 @@ grid:
     // restart done
     await expect(restartButton).not.toBeVisible();
 
-    await expect(page.getByTestId("generalconfig-currency")).toContainText("Currency CHF");
     await expect(page.getByTestId("tariffs-legacy")).toContainText(
-      ["Grid price", "12.3 ct."].join("")
+      ["Grid import price", "12.3 ct."].join("")
     );
   });
 
@@ -93,14 +92,13 @@ grid:
     await start(CONFIG_WITH_TARIFFS);
     await page.goto("/#/config");
 
-    await expect(page.getByTestId("generalconfig-currency")).toContainText("Currency SEK");
     await expect(page.getByTestId("tariffs-legacy")).toBeVisible();
     await expect(page.getByTestId("tariffs-legacy")).toContainText(
       [
         "Tariffs & forecasts",
-        "Grid price",
+        "Grid import price",
         "30.0 öre",
-        "Feed-in price",
+        "Grid export price",
         "-10.0 öre",
         "Grid CO₂",
         "300 g",
@@ -109,6 +107,68 @@ grid:
         "15.5°C",
       ].join("")
     );
+  });
+
+  test("merged tariff owns its nested tariffs", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const modal = page.getByTestId("tariff-modal");
+    const subModal = page.getByTestId("subtariff-modal");
+    const tariffGrid = page.getByTestId("tariff-grid");
+    const addTariff = page.getByRole("button", { name: "Add tariff" });
+    const primary = modal.getByTestId("device-ref-primary");
+    const secondary = modal.getByTestId("device-ref-secondary");
+
+    await addTariff.click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+    await modal.getByLabel("Provider").selectOption("Merged tariff");
+
+    // nested tariffs inherit the grid type
+    await modal.getByLabel("Primary tariff").click();
+    await expectModalVisible(subModal);
+    await expect(subModal.getByRole("heading", { name: "Sub tariff" })).toBeVisible();
+
+    // no second nesting level
+    await subModal.getByLabel("Provider").selectOption("Merged tariff");
+    await expect(
+      subModal.getByText("Nesting is limited to one level. Please pick another option.")
+    ).toBeVisible();
+    await expect(subModal.getByRole("button", { name: "Validate & save" })).toHaveCount(0);
+
+    await subModal.getByLabel("Provider").selectOption("Fixed Price");
+    await subModal.getByLabel("Price").fill("30");
+    await subModal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(subModal);
+    await expectModalVisible(modal);
+    await expect(primary).toContainText("Fixed Price");
+
+    await modal.getByLabel("Secondary tariff").click();
+    await expectModalVisible(subModal);
+    await subModal.getByLabel("Provider").selectOption("Fixed Price");
+    await subModal.getByLabel("Price").fill("20");
+    await subModal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(subModal);
+    await expectModalVisible(modal);
+    await expect(secondary).toContainText("Fixed Price");
+
+    await modal.getByRole("button", { name: "Validate & save" }).click();
+    await expectModalHidden(modal);
+    await expect(tariffGrid).toContainText(["Price", "30.0 ct"].join(""));
+
+    // nested tariffs are not shown as own cards and survive a restart
+    await expect(page.getByTestId("tariff-planner")).toHaveCount(0);
+    await restart();
+    await page.reload();
+    await expect(tariffGrid).toContainText(["Price", "30.0 ct"].join(""));
+
+    // deleting the merged tariff removes the nested ones
+    await tariffGrid.getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Delete" }).click();
+    await expectModalHidden(modal);
+    await expect(addTariff).toBeVisible();
   });
 
   test("create, verify, delete all types", async ({ page }) => {
@@ -283,8 +343,8 @@ grid:
     await expect(tariffGrid).toContainText(["Price", "32.1 ct"].join(""));
 
     // change currency to NOK
-    await page.getByTestId("generalconfig-currency").getByRole("button", { name: "edit" }).click();
-    const currencyModal = page.getByTestId("currency-modal");
+    await page.getByTestId("generalconfig-site").getByRole("button", { name: "edit" }).click();
+    const currencyModal = page.getByTestId("site-modal");
     await expectModalVisible(currencyModal);
     await currencyModal.getByLabel("Currency").selectOption("NOK");
     await expect(
@@ -363,7 +423,35 @@ grid:
     await save.click();
     await expectModalHidden(modal);
     await expect(tariffGrid).toBeVisible();
-    await expect(tariffGrid).toContainText(["Forecast", "10.0 ct – 30.0 ct"].join(""));
+    await expect(tariffGrid).toContainText(["Forecast", "10.0 – 30.0 ct"].join(""));
+  });
+
+  test("late response of previous template is ignored", async ({ page }) => {
+    await start();
+
+    // the preselected fixed price template answers after the one picked by the user
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const fixedTemplate = /config\/templates\/tariff\?.*name=fixed(&|$)/;
+    await page.route(fixedTemplate, async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await page.goto("/#/config");
+    const modal = page.getByTestId("tariff-modal");
+    await page.getByRole("button", { name: "Add tariff" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+    await modal.getByLabel("Provider").selectOption("Time-based Tariff");
+    await expect(modal.getByLabel("Default price")).toBeVisible();
+
+    const response = page.waitForResponse(fixedTemplate);
+    release();
+    await (await response).finished();
+    await modal.getByRole("button", { name: "Add zone" }).click();
+    await expect(modal.getByTestId("property-zone")).toHaveCount(1);
+    await expect(modal.getByLabel("Default price")).toBeVisible();
   });
 
   test("charges zones", async ({ page }) => {
@@ -415,5 +503,55 @@ grid:
     await expect(modal.getByLabel("Charge")).toHaveValue("20");
     await expect(zones).toHaveCount(1);
     await expect(zones.first()).toContainText(["-2.5 ct", "00:00 – 06:00"].join(""));
+  });
+
+  test("remove zone above the edited zone", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const modal = page.getByTestId("tariff-modal");
+    await page.getByRole("button", { name: "Add tariff" }).click();
+    await expectModalVisible(modal);
+    await modal.getByRole("button", { name: "Add grid import tariff" }).click();
+
+    const zones = modal.getByTestId("property-zone");
+    const weekdays = modal.getByRole("button", { name: "Weekdays" });
+    const price = modal.getByLabel("Price", { exact: true });
+    const saveZone = modal.getByRole("button", { name: "Save", exact: true });
+
+    // form of the preselected provider is loaded
+    await expect(price).toBeVisible();
+    await modal.getByLabel("Provider").selectOption("Time-based Tariff");
+
+    for (const [value, day] of [
+      ["10", "Monday"],
+      ["11", "Tuesday"],
+      ["12", "Thursday"],
+    ] as const) {
+      await modal.getByRole("button", { name: "Add zone" }).click();
+      await price.fill(value);
+      await weekdays.click();
+      await modal.getByRole("checkbox", { name: day }).check();
+      await weekdays.click();
+      await saveZone.click();
+    }
+    await expect(zones).toHaveCount(3);
+
+    // edit second zone, remove first
+    await zones.nth(1).getByRole("button", { name: "edit" }).click();
+    await expect(price).toHaveValue("11");
+    await zones.nth(0).getByRole("button", { name: "Remove zone" }).click();
+    await expect(zones).toHaveCount(2);
+
+    // still editing the same zone
+    await expect(price).toHaveValue("11");
+    await weekdays.click();
+    await modal.getByRole("checkbox", { name: "Wednesday" }).check();
+    await weekdays.click();
+    await saveZone.click();
+    await expect(zones.nth(0)).toContainText("11.0 ct");
+    await expect(zones.nth(0)).toContainText("Tue, Wed");
+    await expect(zones.nth(1)).toContainText("12.0 ct");
+    await expect(zones.nth(1)).toContainText("Thu");
   });
 });

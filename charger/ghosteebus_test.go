@@ -7,16 +7,16 @@ import (
 	"net/http"
 	"testing"
 
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/mocks"
-	spinemocks "github.com/enbility/spine-go/mocks"
-	"github.com/enbility/spine-go/model"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/mocks"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/charger/ghostone"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/request"
+	spinemocks "github.com/evcc-io/spine-go/mocks"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/jarcoal/httpmock"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -143,6 +143,8 @@ func TestGhostEEBus_PhaseSwitchISO15118(t *testing.T) {
 }
 
 func TestGhostEEBus_PhaseSwitch(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name      string
 		phases    int
@@ -186,14 +188,16 @@ func TestGhostEEBus_PhaseSwitch(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
 			wb := newTestGhostEEBusREST(t)
 
-			httpmock.ActivateNonDefault(wb.Client)
-			defer httpmock.DeactivateAndReset()
+			transport := httpmock.NewMockTransport()
+			wb.Client.Transport = transport
 
 			// mock PUT (phase switch command)
 			var capturedBody ghostone.RelaisSwitchStateWrite
-			httpmock.RegisterResponder(http.MethodPut, ghostEEBusRelaisStateURL,
+			transport.RegisterResponder(http.MethodPut, ghostEEBusRelaisStateURL,
 				func(req *http.Request) (*http.Response, error) {
 					if err := json.NewDecoder(req.Body).Decode(&capturedBody); err != nil {
 						return httpmock.NewStringResponse(400, ""), nil
@@ -204,14 +208,14 @@ func TestGhostEEBus_PhaseSwitch(t *testing.T) {
 
 			// mock GET (read-after-write verification)
 			body, _ := json.Marshal(tc.readBack)
-			httpmock.RegisterResponder(http.MethodGet, ghostEEBusRelaisStateURL,
+			transport.RegisterResponder(http.MethodGet, ghostEEBusRelaisStateURL,
 				httpmock.NewBytesResponder(200, body),
 			)
 
 			err := wb.phases1p3p(tc.phases)
 
 			assert.Equal(t, tc.wantValue, capturedBody.Value)
-			assert.Equal(t, 2, httpmock.GetTotalCallCount(), "expected PUT + GET")
+			assert.Equal(t, 2, transport.GetTotalCallCount(), "expected PUT + GET")
 
 			if tc.wantErr {
 				require.Error(t, err)
@@ -426,5 +430,21 @@ func TestGhostEEBus_IdentifyFallback(t *testing.T) {
 		id, err := wb.Identify()
 		require.NoError(t, err)
 		assert.Equal(t, []string{"MAC-001"}, id)
+	})
+
+	t.Run("rfid_error", func(t *testing.T) {
+		wb, _, _ := newTestGhostEEBusWithEEBus(t)
+		wb.hasRFID = true
+
+		httpmock.ActivateNonDefault(wb.Client)
+		defer httpmock.DeactivateAndReset()
+
+		httpmock.RegisterResponder(http.MethodGet,
+			"https://wallbox.local/api/v2/rfid-cards/last-read",
+			httpmock.NewStringResponder(500, ""),
+		)
+
+		_, err := wb.Identify()
+		require.Error(t, err)
 	})
 }

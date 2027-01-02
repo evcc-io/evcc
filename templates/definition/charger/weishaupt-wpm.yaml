@@ -11,11 +11,14 @@ capabilities: ["dim"]
 params:
   - name: modbus
     choice: ["tcpip"]
+    id: 1
   - name: tempsource
     type: choice
     choice: ["warmwater", "buffer"]
+  - name: dimpower
 render: |
   type: sgready
+  dimpower: {{ .dimpower }}
   getmode:
     source: go
     script: |

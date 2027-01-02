@@ -7,6 +7,10 @@ products:
     description:
       generic: AC22E-01
 capabilities: ["mA", "1p3p", "meter", "dim"]
+discovery:
+  hostname: ["sungrow*"]
+  mac: ["AC199F"]
+protocols: [modbus]
 params:
   - name: modbus
     choice: ["rs485", "tcpip"]

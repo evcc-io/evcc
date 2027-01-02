@@ -26,6 +26,7 @@ import (
 
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/evcc-io/evcc/util/sponsor"
 )
@@ -108,6 +109,11 @@ func NewChargeX(ctx context.Context, settings modbus.TcpSettings, connector uint
 		return nil, fmt.Errorf("failed to initialize charging mode: %w", err)
 	}
 
+	// adopt charger state, otherwise heartbeat would disable an enabled charger
+	if wb.enabled, err = wb.Enabled(); err != nil {
+		return nil, fmt.Errorf("enabled: %w", err)
+	}
+
 	// Read target timeout and start heartbeat to keep PAC_Target_Power fresh.
 	// Without periodic updates the charger reverts to PAC_Default_Power after
 	// the configured timeout (default 20 min, per Aqueduct Modbus spec §3.6.1).
@@ -123,12 +129,7 @@ func NewChargeX(ctx context.Context, settings modbus.TcpSettings, connector uint
 }
 
 func (wb *ChargeX) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
+	for range util.WaitTicks(ctx, timeout) {
 		wb.mu.Lock()
 		var curr float64
 		if wb.enabled {
@@ -163,7 +164,7 @@ func (wb *ChargeX) setCurrent(current float64) error {
 	}
 
 	b = make([]byte, 4)
-	targetPower := uint32(230 * current * float64(phases))
+	targetPower := uint32(grid.CurrentToPower(current, phases))
 	binary.BigEndian.PutUint32(b, targetPower)
 
 	wb.log.DEBUG.Printf("set charge power: %dW (%.1fA, %dp)", targetPower, current, phases)

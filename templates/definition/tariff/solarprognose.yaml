@@ -29,6 +29,7 @@ params:
       de: Eindeutige ID des abzufragenden Elements
     advanced: true
   - name: uniquetoken
+    mask: true
     description:
       en: Unique token of the item to be queried
       de: Eindeutiger Schlüssel des abzufragenden Elements

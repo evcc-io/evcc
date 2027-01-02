@@ -10,12 +10,12 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/enbility/ship-go/cert"
+	"github.com/evcc-io/ship-go/cert"
 )
 
 // CreateCertificate returns a newly created EEBUS compatible certificate
 func CreateCertificate() (tls.Certificate, error) {
-	return cert.CreateCertificate("", BrandName, "DE", DeviceCode)
+	return cert.CreateCertificate("", deviceBrand(), "DE", DeviceCode)
 }
 
 // pemBlockForKey marshals private key into pem block

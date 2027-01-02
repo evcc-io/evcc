@@ -10,6 +10,8 @@ requirements:
       Abrufen der Victron-Batteriedaten über das VRM-Portal [vrm.victronenergy.com](https://vrm.victronenergy.com).
       Es wird ein kostenloses User Access Token benötigt.
 capabilities: ["battery-control"]
+protocols: [http]
+cloud: true
 params:
   - name: usage
     choice: ["battery"]
@@ -51,3 +53,4 @@ render: |
     - content-type: application/json
     - x-authorization: Token {{ .token }}
     jq: .records.data["51"].valueFloat
+  {{- include "battery-params" . }}

@@ -1,12 +1,15 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
+	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/util"
 	"github.com/samber/lo"
 	"github.com/stretchr/testify/require"
@@ -182,6 +185,75 @@ func TestRepeatedGetFailed(t *testing.T) {
 	require.NotContains(t, httpSeen, srv.URL)
 }
 
+func TestSuccessResponsePipelineKnownError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		fmt.Fprintf(w, `{"active":%s,"energy":1000}`, req.URL.Query().Get("active"))
+	}))
+	defer srv.Close()
+
+	jq := `if .active then .energy / 1000 else "ErrNotAvailable" end`
+
+	for _, tc := range []struct {
+		active string
+		err    error
+	}{
+		{"true", nil},
+		{"false", api.ErrNotAvailable},
+	} {
+		p, err := NewHTTPPluginFromConfig(t.Context(), map[string]any{
+			"uri": srv.URL + "?active=" + tc.active,
+			"jq":  jq,
+		})
+		require.NoError(t, err)
+
+		g, err := p.(FloatGetter).FloatGetter()
+		require.NoError(t, err)
+
+		set, err := p.(IntSetter).IntSetter("mode")
+		require.NoError(t, err)
+		require.ErrorIs(t, set(1), tc.err)
+
+		v, err := g()
+		if tc.err != nil {
+			require.ErrorIs(t, err, tc.err)
+			continue
+		}
+		require.NoError(t, err)
+		require.Equal(t, 1.0, v)
+	}
+}
+
+func TestErrorResponsePipeline(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		fmt.Fprintf(w, `{"response":{"result":false,"reason":%q}}`, req.URL.Query().Get("reason"))
+	}))
+	defer srv.Close()
+
+	jq := `if .response.reason == "vehicle is sleeping" then "ErrAsleep" else .response.response.soc end`
+
+	for _, tc := range []struct {
+		reason string
+		asleep bool
+	}{
+		{"vehicle is sleeping", true},
+		{"failed to perform handshake", false},
+	} {
+		p, err := NewHTTPPluginFromConfig(t.Context(), map[string]any{
+			"uri": srv.URL + "?reason=" + url.QueryEscape(tc.reason),
+			"jq":  jq,
+		})
+		require.NoError(t, err)
+
+		g, err := p.(StringGetter).StringGetter()
+		require.NoError(t, err)
+
+		_, err = g()
+		require.Error(t, err)
+		require.Equal(t, tc.asleep, errors.Is(err, api.ErrAsleep), tc.reason)
+	}
+}
+
 func TestRepeatedGet(t *testing.T) {
 	url := "http://repeated.test/uncached"
 	t0 := time.Now()
@@ -197,4 +269,37 @@ func TestRepeatedGet(t *testing.T) {
 	// query params are part of the key, so cache-busting urls are distinct requests
 	require.False(t, repeatedGet("http://q.test/path?ts=1", t0))
 	require.False(t, repeatedGet("http://q.test/path?ts=2", t0.Add(300*time.Millisecond)))
+}
+
+func TestHTTPSetPipeline(t *testing.T) {
+	for _, tc := range []struct {
+		name, body, jq string
+		valid          bool
+	}{
+		{"no transform text", "plain text", "", true},
+		{"no transform empty", "", "", true},
+		{"jq text", "plain text", ".result", false},
+		{"jq empty", "", ".result", false},
+		{"jq false result", `{"result":false}`, ".result", true},
+		{"jq error", `{"result":false}`, `.result or error("write rejected")`, false},
+		{"jq empty result", `{}`, "empty", false},
+		{"jq multiple results", `{}`, "true, true", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer srv.Close()
+			cfg := Config{Source: "http", Other: map[string]any{
+				"uri": srv.URL, "method": "POST", "jq": tc.jq,
+			}}
+			set, err := cfg.IntSetter(t.Context(), "mode")
+			require.NoError(t, err)
+			if tc.valid {
+				require.NoError(t, set(1))
+			} else {
+				require.Error(t, set(1))
+			}
+		})
+	}
 }

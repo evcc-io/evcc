@@ -4,18 +4,19 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"github.com/enbility/eebus-go/api"
-	"github.com/enbility/eebus-go/service"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/eg/lpc"
-	"github.com/enbility/eebus-go/usecases/eg/lpp"
-	shipapi "github.com/enbility/ship-go/api"
-	"github.com/enbility/ship-go/cert"
-	spineapi "github.com/enbility/spine-go/api"
-	"github.com/enbility/spine-go/model"
+	"github.com/evcc-io/eebus-go/api"
+	"github.com/evcc-io/eebus-go/service"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpc"
+	"github.com/evcc-io/eebus-go/usecases/eg/lpp"
 	server "github.com/evcc-io/evcc/server/eebus"
+	shipapi "github.com/evcc-io/ship-go/api"
+	"github.com/evcc-io/ship-go/cert"
+	spineapi "github.com/evcc-io/spine-go/api"
+	"github.com/evcc-io/spine-go/model"
 )
 
 type controlbox struct {
@@ -30,7 +31,7 @@ type controlbox struct {
 	remoteEntities map[api.EventType][]spineapi.EntityRemoteInterface
 	remoteEventC   chan<- api.EventType
 
-	isConnected bool
+	isConnected atomic.Bool
 }
 
 func createControlbox(ctx context.Context, remoteSki string, port int) (*controlbox, error) {
@@ -126,7 +127,7 @@ func (h *controlbox) registerRemoteEntity(entity spineapi.EntityRemoteInterface,
 
 // LPC
 func (h *controlbox) OnLPCEvent(ski string, device spineapi.DeviceRemoteInterface, entity spineapi.EntityRemoteInterface, event api.EventType) {
-	if !h.isConnected {
+	if !h.isConnected.Load() {
 		return
 	}
 
@@ -146,7 +147,7 @@ func (h *controlbox) OnLPCEvent(ski string, device spineapi.DeviceRemoteInterfac
 
 // LPP
 func (h *controlbox) OnLPPEvent(ski string, device spineapi.DeviceRemoteInterface, entity spineapi.EntityRemoteInterface, event api.EventType) {
-	if !h.isConnected {
+	if !h.isConnected.Load() {
 		return
 	}
 
@@ -165,11 +166,11 @@ func (h *controlbox) OnLPPEvent(ski string, device spineapi.DeviceRemoteInterfac
 // EEBUSServiceHandler
 
 func (h *controlbox) RemoteServiceConnected(service api.ServiceInterface, identity shipapi.ServiceIdentity) {
-	h.isConnected = true
+	h.isConnected.Store(true)
 }
 
 func (h *controlbox) RemoteServiceDisconnected(service api.ServiceInterface, identity shipapi.ServiceIdentity) {
-	h.isConnected = false
+	h.isConnected.Store(false)
 }
 
 func (h *controlbox) VisibleRemoteMdnsServicesUpdated(service api.ServiceInterface, entries []shipapi.RemoteMdnsService) {

@@ -1,4 +1,5 @@
 template: ned
+link: https://ned.nl/nl/api
 products:
   - brand: Nationaal Energie Dashboard
 requirements:
@@ -8,6 +9,8 @@ requirements:
   evcc: ["skiptest"]
 group: co2
 countries: ["NL"]
+protocols: [http]
+cloud: true
 params:
   - name: apiKey
     type: string

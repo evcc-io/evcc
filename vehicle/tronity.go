@@ -75,7 +75,7 @@ func NewTronityFromConfig(other map[string]any) (api.Vehicle, error) {
 	}
 
 	// authenticated http client with logging injected to the tronity client
-	log := util.NewLogger("tronity").Redact(cc.Credentials.ID, cc.Credentials.Secret)
+	log := util.NewLogger("tronity").Redact(cc.Credentials.ID, cc.Credentials.Secret).Redact(cc.Tokens.Secrets()...)
 
 	oc, err := tronity.OAuth2Config(cc.Credentials.ID, cc.Credentials.Secret)
 	if err != nil {
@@ -93,7 +93,7 @@ func NewTronityFromConfig(other map[string]any) (api.Vehicle, error) {
 	var ts oauth2.TokenSource
 	token, err := cc.Tokens.Token()
 
-	// https://app.platform.tronity.io/docs#tag/Authentication
+	// https://app.tronity.tech/docs#tag/Authentication
 	if err != nil {
 		// use app flow if we don't have tokens
 		ts = tronity.TokenSource(log, oc)

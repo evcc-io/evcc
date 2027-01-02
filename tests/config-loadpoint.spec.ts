@@ -29,6 +29,8 @@ test.describe("charging loadpoint", async () => {
     await page.goto("/#/config");
 
     const lpModal = page.getByTestId("loadpoint-modal");
+    const minCurrent = lpModal.getByLabel("Minimum current");
+    const maxCurrent = lpModal.getByLabel("Maximum current");
     const chargerModal = page.getByTestId("charger-modal");
 
     await expect(page.getByTestId("loadpoint")).toHaveCount(0);
@@ -51,15 +53,29 @@ test.describe("charging loadpoint", async () => {
 
     await lpModal.getByRole("link", { name: "Advanced configuration" }).click();
     await expect(lpModal.getByLabel("Title")).toHaveValue("Solar Carport");
+    await expect(lpModal.getByLabel("Title")).not.toHaveAttribute("placeholder");
     // verify defaults
     await expect(lpModal.getByLabel("Default mode")).toHaveValue("");
-    // mode
-    await expect(lpModal.getByTestId("loadpointSolarMode-default")).toHaveClass(/active/);
-    await expect(lpModal.getByTestId("loadpointSolarMode-custom")).not.toHaveClass(/active/);
+    // solar delays, thresholds collapsed
+    await expect(lpModal.getByLabel("Enable delay")).toHaveValue("1");
+    await expect(lpModal.getByLabel("Enable grid power")).not.toBeVisible();
+    // no help text for empty delay
+    await lpModal.getByLabel("Disable delay").fill("");
+    await lpModal.getByLabel("Disable delay").blur();
+    await expect(lpModal).not.toContainText("Stops when there is not enough surplus");
+    await lpModal.getByLabel("Disable delay").fill("3");
     // min/max current
-    await expect(lpModal.getByTestId("chargerPower-11kw")).toHaveClass(/active/);
-    await expect(lpModal.getByTestId("chargerPower-22kw")).not.toHaveClass(/active/);
-    await expect(lpModal.getByTestId("chargerPower-other")).not.toHaveClass(/active/);
+    await expect(minCurrent).toHaveValue("6");
+    await expect(maxCurrent).toHaveValue("16");
+    await expect(lpModal).toContainText("≈ 4.1 kW");
+    await expect(lpModal).toContainText("≈ 11.0 kW");
+    await expect(lpModal).toContainText("Typical: 6-16 A for 11 kW");
+    await minCurrent.fill("4");
+    await minCurrent.blur();
+    await expect(lpModal).toContainText("Only go below 6 A");
+    await minCurrent.fill("6");
+    await minCurrent.blur();
+    await expect(lpModal).not.toContainText("Only go below 6 A");
     // phases
     await expect(lpModal.getByTestId("loadpointParamPhases-1")).not.toHaveClass(/active/);
     await expect(lpModal.getByTestId("loadpointParamPhases-3")).toHaveClass(/active/);
@@ -107,7 +123,9 @@ test.describe("charging loadpoint", async () => {
     // update loadpoint power
     await page.getByTestId("loadpoint").getByRole("button", { name: "edit" }).click();
     await expectModalVisible(lpModal);
-    await lpModal.getByTestId("chargerPower-22kw").click();
+    await maxCurrent.fill("32");
+    await maxCurrent.blur();
+    await expect(lpModal).toContainText("≈ 22.1 kW");
 
     // update charger mode
     await expect(lpModal.getByText("Demo charger")).toBeVisible();
@@ -128,7 +146,7 @@ test.describe("charging loadpoint", async () => {
 
     await page.getByTestId("loadpoint").getByRole("button", { name: "edit" }).click();
     await expectModalVisible(lpModal);
-    await expect(lpModal.getByTestId("chargerPower-22kw")).toHaveClass(/active/);
+    await expect(maxCurrent).toHaveValue("32");
     await expect(lpModal.getByLabel("Title")).toHaveValue("Solar Carport 2");
     await lpModal.getByRole("button", { name: "Close" }).click();
 
@@ -197,6 +215,51 @@ test.describe("charging loadpoint", async () => {
     await expect(lpModal.getByLabel("Priority")).toHaveValue("0");
   });
 
+  test("late response of previous loadpoint is ignored", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+
+    const loadpoints = page.getByTestId("loadpoint");
+    const lpModal = page.getByTestId("loadpoint-modal");
+
+    for (const title of ["Carport", "Garage"]) {
+      await newLoadpoint(page, title);
+      await addDemoCharger(page);
+      await finishLoadpoint(page);
+    }
+    await expect(loadpoints).toHaveCount(2);
+
+    // the first loadpoint answers after the second one was opened
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const loadpointConfig = "**/api/config/loadpoints/*";
+    await page.route(
+      loadpointConfig,
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 }
+    );
+
+    await loadpoints.nth(0).getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+    await loadpoints.nth(1).getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await expect(lpModal.getByLabel("Title")).toHaveValue("Garage");
+
+    const response = page.waitForResponse(loadpointConfig);
+    release();
+    await (await response).finished();
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+
+    await expect(loadpoints.nth(0)).toContainText("Carport");
+    await expect(loadpoints.nth(1)).toContainText("Garage");
+  });
+
   test("second loadpoint gets its own charger, not the first one's", async ({ page }) => {
     await start();
     await page.goto("/#/config");
@@ -246,6 +309,52 @@ test.describe("charging loadpoint", async () => {
     await expect(page.getByTestId("loadpoint").nth(1)).toContainText("22.0 kW");
   });
 
+  test("unsaved input", async ({ page }) => {
+    await start();
+    await page.goto("/#/config");
+    await newLoadpoint(page, "Carport");
+    await addDemoCharger(page);
+    await finishLoadpoint(page);
+
+    const lpModal = page.getByTestId("loadpoint-modal");
+    const chargerModal = page.getByTestId("charger-modal");
+    const meterModal = page.getByTestId("meter-modal");
+    const title = lpModal.getByLabel("Title");
+    const edit = page.getByTestId("loadpoint").getByRole("button", { name: "edit" });
+
+    await edit.click();
+    await expectModalVisible(lpModal);
+    await expect(title).toHaveValue("Carport");
+    await title.fill("Garage");
+
+    // kept while a nested modal is open, whether cancelled or saved
+    await lpModal.getByText("Demo charger").click();
+    await expectModalVisible(chargerModal);
+    await expectModalHidden(lpModal);
+    await chargerModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(chargerModal);
+    await expectModalVisible(lpModal);
+    await expect(title).toHaveValue("Garage");
+
+    await lpModal.getByRole("button", { name: "Add meter" }).click();
+    await expectModalVisible(meterModal);
+    await expectModalHidden(lpModal);
+    await meterModal.getByLabel("Manufacturer").selectOption("Demo meter");
+    await meterModal.getByLabel("Power").fill("0");
+    await meterModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(meterModal);
+    await expectModalVisible(lpModal);
+    await expect(lpModal.getByText("Demo meter")).toBeVisible();
+    await expect(title).toHaveValue("Garage");
+
+    // dropped on close
+    await lpModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(lpModal);
+    await edit.click();
+    await expectModalVisible(lpModal);
+    await expect(title).toHaveValue("Carport");
+  });
+
   test("vehicle", async ({ page }) => {
     await start();
     await page.goto("/#/config");
@@ -279,6 +388,7 @@ test.describe("charging loadpoint", async () => {
     // set vehicle as default for loadpoint 1
     await page.getByTestId("loadpoint").nth(0).getByRole("button", { name: "edit" }).click();
     await expectModalVisible(lpModal);
+    await expect(lpModal.getByLabel("Title")).toHaveValue(LP_1);
     await expect(lpModal.getByTestId("loadpointPollMode-charging")).toHaveClass(/active/);
     await expect(lpModal.getByRole("checkbox", { name: "Interpolate charge level" })).toBeChecked();
     await lpModal.getByLabel("Default vehicle").selectOption(VEHICLE_1);
@@ -334,13 +444,13 @@ test.describe("charging loadpoint", async () => {
     // change on main ui
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Off" })).toHaveClass(/active/);
-    await page.getByRole("button", { name: "Solar", exact: true }).click();
+    await page.getByRole("button", { name: "Smart", exact: true }).click();
     await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("button", { name: "Solar", exact: true })).toHaveClass(/active/);
+    await expect(page.getByRole("button", { name: "Smart", exact: true })).toHaveClass(/active/);
 
     await restart();
     await page.reload();
-    await expect(page.getByRole("button", { name: "Solar", exact: true })).toHaveClass(/active/);
+    await expect(page.getByRole("button", { name: "Smart", exact: true })).toHaveClass(/active/);
 
     // change default mode in config to fast
     await page.goto("/#/config");
@@ -468,7 +578,7 @@ test.describe("charging loadpoint", async () => {
     await page.getByTestId("loadpoint").getByRole("button", { name: "edit" }).click();
     await expectModalVisible(lpModal);
     await expect(lpModal.getByLabel("Title")).toHaveValue("Garage");
-    await expect(lpModal.getByRole("button", { name: "Add dedicated energy meter" })).toBeVisible();
+    await expect(lpModal.getByRole("button", { name: "Add meter" })).toBeVisible();
   });
 
   test("user-defined charger", async ({ page }) => {
@@ -524,7 +634,7 @@ power:
 
     // add user-defined meter
     await lpModal.getByRole("link", { name: "Advanced configuration" }).click();
-    await lpModal.getByRole("button", { name: "Add dedicated energy meter" }).click();
+    await lpModal.getByRole("button", { name: "Add meter" }).click();
     const meterModal = page.getByTestId("meter-modal");
     await expectModalVisible(meterModal);
     await meterModal.getByLabel("Manufacturer").selectOption("User-defined device");
@@ -607,11 +717,10 @@ power:
 
     await lpModal.getByRole("link", { name: "Advanced configuration" }).click();
     const modeSelect = lpModal.getByLabel("Default mode");
-    await expect(modeSelect.getByRole("option", { name: "Solar", exact: true })).toHaveCount(1);
-    await expect(modeSelect.getByRole("option", { name: "Min+Solar" })).toHaveCount(0);
+    await expect(modeSelect.getByRole("option", { name: "Smart", exact: true })).toHaveCount(1);
 
     await expect(lpModal.getByText("Electrics")).toHaveCount(0);
-    await expect(lpModal.getByText("Charger type", { exact: true })).toHaveCount(0);
+    await expect(lpModal.getByLabel("Maximum current")).toHaveCount(0);
 
     // create
     await lpModal.getByRole("button", { name: "Save" }).click();
@@ -644,13 +753,19 @@ test.describe("heating loadpoint", async () => {
     await lpEntry.getByRole("button", { name: "edit" }).click();
     await expectModalVisible(lpModal);
     await expect(lpModal.getByRole("heading", { name: "Edit Heater" })).toBeVisible();
+
+    // heating specific current hints
+    await expect(lpModal).toContainText("Depends on the rated power of the heating device");
+    await lpModal.getByLabel("Minimum current").fill("4");
+    await lpModal.getByLabel("Minimum current").blur();
+    await expect(lpModal).not.toContainText("Only go below 6 A");
     await lpModal.getByRole("button", { name: "Save" }).click();
     await expectModalHidden(lpModal);
 
     // set min temperature on main screen (stored in loadpoint device config)
     await page.goto("/");
     const settingsModal = page.getByTestId("loadpoint-settings-modal").first();
-    await page.getByTestId("loadpoint-settings-button").last().click();
+    await page.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(settingsModal);
     await settingsModal.getByLabel("Min. temperature").selectOption("50.0°C");
     await settingsModal.getByRole("button", { name: "Close" }).click();
@@ -659,7 +774,20 @@ test.describe("heating loadpoint", async () => {
     // min temperature survives restart
     await restart();
     await page.reload();
-    await page.getByTestId("loadpoint-settings-button").last().click();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await expectModalVisible(settingsModal);
+    await expect(settingsModal.getByLabel("Min. temperature")).toHaveValue("50");
+    await settingsModal.getByRole("button", { name: "Close" }).click();
+    await expectModalHidden(settingsModal);
+    await page.goto("/#/config");
+
+    // min temperature survives loadpoint save
+    await lpEntry.getByRole("button", { name: "edit" }).click();
+    await expectModalVisible(lpModal);
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Settings" }).click();
     await expectModalVisible(settingsModal);
     await expect(settingsModal.getByLabel("Min. temperature")).toHaveValue("50");
     await settingsModal.getByRole("button", { name: "Close" }).click();
@@ -698,9 +826,6 @@ test.describe("heating loadpoint", async () => {
     await modal
       .getByLabel("Manufacturer")
       .selectOption("User-defined heat pump (sg-ready via plugins)");
-    await modal
-      .getByLabel("Manufacturer")
-      .selectOption("User-defined heat pump (sg-ready via relays)");
     await modal.getByLabel("Manufacturer").selectOption("User-defined switch socket");
     await modal.getByLabel("Manufacturer").selectOption("User-defined heat pump");
 
@@ -735,7 +860,7 @@ temp:
     await restResult.getByRole("link", { name: "validate" }).click();
     await expect(restResult).toContainText("Status: successful");
     await expect(restResult).toContainText(["Power", "1.0 kW"].join(""));
-    await expect(restResult).toContainText(["Energy", "700 Wh"].join(""));
+    await expect(restResult).toContainText(["Consumed", "700 Wh"].join(""));
     await expect(restResult).toContainText(["Temperature", "25.0°C"].join(""));
     await expect(restResult).toContainText(["Heater limit", "50.0°C"].join(""));
 
@@ -743,8 +868,15 @@ temp:
     await expectModalHidden(modal);
     await expectModalVisible(lpModal);
 
+    // heating-specific mode labels
+    await lpModal.getByRole("link", { name: "Advanced configuration" }).click();
+    const modeSelect = lpModal.getByLabel("Default mode");
+    await expect(modeSelect.getByRole("option", { name: "Normal", exact: true })).toHaveCount(1);
+    await expect(modeSelect.getByRole("option", { name: "Boost", exact: true })).toHaveCount(1);
+
     // create
-    await finishLoadpoint(page);
+    await lpModal.getByRole("button", { name: "Save" }).click();
+    await expectModalHidden(lpModal);
 
     await expect(page.getByTestId("loadpoint")).toHaveCount(1);
     const lpEntry = page.getByTestId("loadpoint").first();
@@ -795,10 +927,12 @@ test.describe("sponsor token", () => {
     // verify disabled save button
     await expect(chargerModal.getByRole("button", { name: "Save" })).toBeDisabled();
 
-    // verify sponsor notice
-    await expect(chargerModal).toContainText(
-      "You must configure a sponsor token before you can create this device."
-    );
+    // verify inline sponsor panel, invalid token is rejected in place
+    const panel = chargerModal.getByTestId("sponsor-token-required");
+    await expect(panel).toContainText("This device is only available to sponsors.");
+    await panel.getByLabel("Sponsor token").fill("invalid");
+    await panel.getByRole("button", { name: "Apply" }).click();
+    await expect(panel).toContainText("The sponsor token is not valid.");
     const testResult = chargerModal.getByTestId("test-result");
     await testResult.getByRole("link", { name: "Validate" }).click();
     const sponsorMessage = testResult.getByText("No sponsor token configured.");

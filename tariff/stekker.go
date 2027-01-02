@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -18,10 +19,10 @@ import (
 // Supported regions
 var supportedRegions = []string{
 	"BE", "NL", "DE-LU", "FR", "CH",
-	"SE4", "SE3", "SE1", "DK1", "DK2",
+	"SE4", "SE3", "SE2", "SE1", "DK1", "DK2",
 	"FI", "NO1", "NO2", "NO3", "NO4", "NO5",
 	"LV", "LT", "PL", "PT", "RO", "RS",
-	"SI", "SK", "HU", "AT", "CZ", "HR", "EE",
+	"SI", "SK", "HU", "AT", "CZ", "HR", "EE", "ES",
 }
 
 // Stekker provider
@@ -36,13 +37,13 @@ type Stekker struct {
 var _ api.Tariff = (*Stekker)(nil)
 
 func init() {
-	registry.Add("stekker", NewStekkerFromConfig)
+	registry.AddCtx("stekker", NewStekkerFromConfig)
 }
 
 const stekkerURI = "https://stekker.app/epex-forecast"
 
 // NewStekkerFromConfig creates provider from config
-func NewStekkerFromConfig(other map[string]any) (api.Tariff, error) {
+func NewStekkerFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed  `mapstructure:",squash"`
 		Region string
@@ -79,14 +80,14 @@ func NewStekkerFromConfig(other map[string]any) (api.Tariff, error) {
 		data:     util.NewMonitor[api.Rates](2 * time.Hour),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
-func (t *Stekker) run(done chan error) {
+func (t *Stekker) run(ctx context.Context, done chan error) {
 	var once sync.Once
 	client := request.NewHelper(t.log)
 
-	for tick := time.Tick(time.Hour); ; <-tick {
+	for range ticks(ctx, time.Hour) {
 		url := fmt.Sprintf("%s?advanced_view=&region=%s&unit=MWh", stekkerURI, t.region)
 		resp, err := client.Get(url)
 		if err != nil {
@@ -160,9 +161,10 @@ func (t *Stekker) run(done chan error) {
 				}
 
 				res = append(res, api.Rate{
-					Start: start,
-					End:   start.Add(t.interval),
-					Value: t.totalPrice(yt/1000.0, start), // €/MWh → €/kWh
+					Start:    start,
+					End:      start.Add(t.interval),
+					Value:    t.totalPrice(yt/1000.0, start), // €/MWh → €/kWh
+					Estimate: strings.Contains(name, "Forecast"),
 				})
 			}
 		}

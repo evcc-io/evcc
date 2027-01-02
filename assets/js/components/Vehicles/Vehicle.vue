@@ -94,6 +94,7 @@ import { distanceUnit } from "@/units.ts";
 import { defineComponent, type PropType } from "vue";
 import {
 	CHARGE_MODE,
+	type ALWAYS_CHARGE,
 	type BATTERY_MODE,
 	type UiForecast,
 	type VehicleStatus,
@@ -143,6 +144,7 @@ export default defineComponent({
 		integratedDevice: Boolean,
 		limitEnergy: Number,
 		mode: String as PropType<CHARGE_MODE>,
+		optimizerControlled: Boolean,
 		chargerStatusReason: String,
 		phaseAction: String,
 		phaseRemainingInterpolated: Number,
@@ -161,6 +163,7 @@ export default defineComponent({
 		smartCostNextStart: String,
 		smartCostLimit: Number,
 		smartCostType: String,
+		alwaysCharge: String as PropType<ALWAYS_CHARGE>,
 		smartFeedInPriorityActive: Boolean,
 		smartFeedInPriorityNextStart: String,
 		smartFeedInPriorityLimit: Number,

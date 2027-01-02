@@ -11,6 +11,7 @@ requirements:
     en: |
       An externally connected S0 generation meter is required to record the solar production.
       Firmware version 1.5.0 or higher is required.
+protocols: [http]
 params:
   - name: usage
     choice: ["grid", "pv"]
@@ -26,6 +27,10 @@ render: |
     source: http
     uri: http://{{ .host }}/e
     jq: .[0]|.p1+.p2
+  returnenergy:
+    source: http
+    uri: http://{{ .host }}/e
+    jq: .[0]|.n1+.n2
   currents:
   - source: http
     uri: http://{{ .host }}/f

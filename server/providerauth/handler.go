@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,10 +18,14 @@ type errorResponse struct {
 	Error string `json:"error"`
 }
 
+// loginResponse is one of three shapes: a redirect url, a device code, or a
+// challenge answered in the ui. Authenticated is set when no user input is needed.
 type loginResponse struct {
-	LoginUri string     `json:"loginUri"`
-	Code     string     `json:"code,omitempty"`
-	Expiry   *time.Time `json:"expiry,omitempty"`
+	LoginUri      string             `json:"loginUri,omitempty"`
+	Code          string             `json:"code,omitempty"`
+	Expiry        *time.Time         `json:"expiry,omitempty"`
+	Challenge     *api.AuthChallenge `json:"challenge,omitempty"`
+	Authenticated bool               `json:"authenticated,omitempty"`
 }
 
 // jsonWrite writes a JSON response
@@ -48,9 +53,10 @@ type Handler struct {
 	updateC   chan string
 }
 
+// stateEntry remembers the page the login started from, the redirect uri may be on another origin
 type stateEntry struct {
 	id       string
-	returnTo string // config modal query to restore on callback
+	returnTo string // e.g. http://evcc.local:7070/#/config?vehicle=8
 }
 
 // TODO get status from update channel
@@ -91,18 +97,25 @@ func (a *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 	a.log.DEBUG.Printf("login request for: %s", id)
 
 	a.mu.Lock()
-	defer a.mu.Unlock()
-
 	provider, ok := a.providers[id]
 	if !ok {
+		a.mu.Unlock()
 		jsonError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+
+	// server-side login needs no redirect state. runs outside the lock: it does network i/o
+	if c, ok := provider.(api.AuthChallenger); ok {
+		a.mu.Unlock()
+		challenge, err := c.StartChallenge()
+		a.challengeResponse(w, id, challenge, err)
 		return
 	}
 
 	// Generate a new state and store the provider
 	state := NewState()
 	encryptedState := state.Encrypt(a.secret)
-	a.states[encryptedState] = stateEntry{id: id, returnTo: r.URL.Query().Get("return")}
+	a.states[encryptedState] = stateEntry{id: id, returnTo: returnURL(r.URL.Query().Get("return"), r.Referer())}
 
 	// Schedule cleanup for stale state entries after state becomes invalid
 	time.AfterFunc(stateValidity, func() {
@@ -110,7 +123,9 @@ func (a *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 		defer a.mu.Unlock()
 		delete(a.states, encryptedState)
 	})
+	a.mu.Unlock()
 
+	// outside the lock: login may do network i/o
 	uri, da, err := provider.Login(encryptedState)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -132,6 +147,42 @@ func (a *Handler) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	jsonWrite(w, res)
+}
+
+// challengeResponse writes the outcome of a challenge step
+func (a *Handler) challengeResponse(w http.ResponseWriter, id string, challenge *api.AuthChallenge, err error) {
+	if err != nil {
+		a.log.DEBUG.Printf("login for provider %s failed: %v", id, err)
+		jsonError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	jsonWrite(w, loginResponse{Challenge: challenge, Authenticated: challenge == nil})
+}
+
+func (a *Handler) handleSubmit(w http.ResponseWriter, r *http.Request) {
+	id := r.URL.Query().Get("id")
+	a.log.DEBUG.Printf("submit request for: %s", id)
+
+	var req struct {
+		Answer string `json:"answer"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+
+	a.mu.Lock()
+	provider, ok := a.providers[id].(api.AuthChallenger)
+	a.mu.Unlock()
+
+	if !ok {
+		jsonError(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+
+	challenge, err := provider.SubmitChallenge(req.Answer)
+	a.challengeResponse(w, id, challenge, err)
 }
 
 func (a *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -157,23 +208,41 @@ func (a *Handler) handleLogout(w http.ResponseWriter, r *http.Request) {
 	jsonWrite(w, "OK")
 }
 
-func (a *Handler) redirectToError(w http.ResponseWriter, r *http.Request, message string) {
-	http.Redirect(w, r, "/#/config?callbackError="+url.QueryEscape(message), http.StatusFound)
+// returnURL validates the page to return to after the callback, empty if unusable.
+// The page must be the one the login was requested from, the callback is reachable without session.
+// The browser-set referer is used since proxies (e.g. dev server) may rewrite the host.
+func returnURL(s, referer string) string {
+	ref, err := url.Parse(referer)
+	if err != nil {
+		return ""
+	}
+	if u, err := url.Parse(s); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host != ref.Host || u.Scheme != ref.Scheme {
+		return ""
+	}
+	return s
+}
+
+// redirectToConfig sends the browser back to the config page the login started from
+func redirectToConfig(w http.ResponseWriter, r *http.Request, returnTo, query string) {
+	if returnTo == "" {
+		returnTo = "/#/config"
+	}
+	// the query must land in the fragment for the router to see it
+	sep := "?"
+	if strings.Contains(returnTo[strings.LastIndex(returnTo, "#")+1:], "?") {
+		sep = "&"
+	}
+	http.Redirect(w, r, returnTo+sep+query, http.StatusFound)
 }
 
 func (a *Handler) handleCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 
-	if q.Has("error") {
-		errorMsg := q.Get("error") + ": " + q.Get("error_description")
-		a.redirectToError(w, r, errorMsg)
-		return
-	}
-
+	// the callback is reachable without session, only act on states issued by us
 	encryptedState := q.Get("state")
 	state, err := DecryptState(encryptedState, a.secret)
 	if err != nil || !state.Valid() {
-		a.redirectToError(w, r, "invalid state")
+		http.Error(w, "invalid state", http.StatusBadRequest)
 		return
 	}
 
@@ -183,32 +252,35 @@ func (a *Handler) handleCallback(w http.ResponseWriter, r *http.Request) {
 	// Find the corresponding provider
 	entry, ok := a.states[encryptedState]
 	if !ok {
-		a.redirectToError(w, r, "no provider found for state")
+		http.Error(w, "invalid state", http.StatusBadRequest)
 		return
 	}
 	id := entry.id
 
-	provider, ok := a.providers[id]
-	if !ok {
-		a.redirectToError(w, r, "internal provider state unexpected")
-		return
-	}
-
 	// Remove the state from the map
 	delete(a.states, encryptedState)
 
-	// Handle the callback
-	if err := provider.HandleCallback(r.URL.Query()); err != nil {
-		a.log.ERROR.Printf("callback for provider %s failed: %v", id, err)
-		a.redirectToError(w, r, err.Error())
+	redirectToError := func(message string) {
+		redirectToConfig(w, r, entry.returnTo, "callbackError="+url.QueryEscape(message))
+	}
+
+	if q.Has("error") {
+		redirectToError(q.Get("error") + ": " + q.Get("error_description"))
 		return
 	}
 
-	// restore the config modal stack alongside the completion marker
-	query := "callbackCompleted=" + url.QueryEscape(id)
-	if entry.returnTo != "" {
-		query = entry.returnTo + "&" + query
+	provider, ok := a.providers[id]
+	if !ok {
+		redirectToError("internal provider state unexpected")
+		return
 	}
 
-	http.Redirect(w, r, "/#/config?"+query, http.StatusFound)
+	// Handle the callback
+	if err := provider.HandleCallback(q); err != nil {
+		a.log.ERROR.Printf("callback for provider %s failed: %v", id, err)
+		redirectToError(err.Error())
+		return
+	}
+
+	redirectToConfig(w, r, entry.returnTo, "callbackCompleted="+url.QueryEscape(id))
 }

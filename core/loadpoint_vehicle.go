@@ -135,9 +135,21 @@ func (lp *Loadpoint) selectVehicleByID(ids ...string) (api.Vehicle, string) {
 	return nil, ""
 }
 
-// setActiveVehicle assigns currently active vehicle, configures soc estimator
-// and adds an odometer task
+// getVehicleAndSocEstimator returns the active vehicle and its SoC estimator as a consistent pair
+func (lp *Loadpoint) getVehicleAndSocEstimator() (api.Vehicle, *soc.Estimator) {
+	lp.vmu.RLock()
+	defer lp.vmu.RUnlock()
+	return lp.vehicle, lp.socEstimator
+}
+
+// setActiveVehicle assigns the active vehicle, configures its SoC estimator and adds an odometer task
 func (lp *Loadpoint) setActiveVehicle(v api.Vehicle) {
+	// always start a fresh estimator, also when re-assigning the same vehicle
+	var estimator *soc.Estimator
+	if v != nil && v.Capacity() > 0 && (lp.Soc.Estimate == nil || *lp.Soc.Estimate) {
+		estimator = soc.NewEstimator(lp.log, v).WithStore(vehicle.Settings(lp.log, v).ChargeGradient())
+	}
+
 	lp.vmu.Lock()
 
 	prev := lp.vehicle
@@ -154,37 +166,52 @@ func (lp *Loadpoint) setActiveVehicle(v api.Vehicle) {
 	}
 
 	lp.vehicle = v
+	lp.socEstimator = estimator
 	lp.vmu.Unlock()
 
 	if from != to {
 		lp.log.INFO.Printf("vehicle updated: %s -> %s", from, to)
 	}
 
+	// once is session- and vehicle-scoped: reset on vehicle change before the new vehicle's default applies
+	if prev != nil && prev != v && lp.GetAlwaysCharge() == api.AlwaysChargeOnce {
+		if err := lp.SetAlwaysCharge(api.AlwaysChargeOff); err != nil {
+			lp.log.WARN.Printf("vehicle always charge: %v", err)
+		}
+	}
+
 	if v != nil {
 		lp.socUpdated = time.Time{}
 
-		// resolve optional config
-		if v.Capacity() > 0 && (lp.Soc.Estimate == nil || *lp.Soc.Estimate) {
-			lp.socEstimator = soc.NewEstimator(lp.log, v)
-		}
-
-		lp.publish(keys.VehicleName, vehicle.Settings(lp.log, v).Name())
+		vs := vehicle.Settings(lp.log, v)
+		lp.publish(keys.VehicleName, vs.Name())
 		lp.publish(keys.VehicleTitle, v.GetTitle())
 
 		// vehicle mode overrides the yaml onIdentify action
 		mode, ok := v.OnIdentified().GetMode()
-		if m := vehicle.Settings(lp.log, v).GetMode(); m != "" {
+		if m := vs.GetMode(); m != "" {
 			mode, ok = m, true
 		}
 		if ok && mode != "" {
+			// strip deprecated pv/minpv aliases: yaml onIdentify must not persist always charge
+			mode, _ := lp.normalizeMode(mode)
 			lp.SetMode(mode)
+		}
+
+		if ac := vs.GetAlwaysCharge(); ac != "" {
+			// apply on as once so the vehicle default ends with the session; explicit loadpoint on wins
+			if ac == api.AlwaysChargeOn && lp.GetAlwaysCharge() != api.AlwaysChargeOn {
+				ac = api.AlwaysChargeOnce
+			}
+			if err := lp.SetAlwaysCharge(ac); err != nil {
+				lp.log.WARN.Printf("vehicle always charge: %v", err)
+			}
 		}
 
 		lp.addTask(lp.vehicleOdometer)
 
 		lp.progress.Reset()
 	} else {
-		lp.socEstimator = nil
 		lp.unpublishVehicleIdentity()
 	}
 
@@ -243,7 +270,7 @@ func (lp *Loadpoint) unpublishVehicleIdentity() {
 
 // unpublishVehicle resets published vehicle data
 func (lp *Loadpoint) unpublishVehicle() {
-	lp.vehicleSoc = 0
+	lp.setSoc(0)
 	lp.vehicleRange = 0
 
 	lp.publish(keys.VehicleClimaterActive, nil)
@@ -326,16 +353,15 @@ func (lp *Loadpoint) identifyVehicleByStatus() {
 		return
 	}
 
-	if vehicle := lp.coordinator.IdentifyVehicleByStatus(); vehicle != nil {
-		lp.stopVehicleDetection()
-		lp.setActiveVehicle(vehicle)
+	vehicle := lp.coordinator.IdentifyVehicleByStatus()
+
+	// the status query is slow, a vehicle assigned meanwhile (user selection) wins
+	if vehicle == nil || lp.GetVehicle() != nil {
 		return
 	}
 
-	// remove previous vehicle if status was not confirmed
-	if api.HasCap[api.ChargeState](lp.GetVehicle()) {
-		lp.setActiveVehicle(nil)
-	}
+	lp.stopVehicleDetection()
+	lp.setActiveVehicle(vehicle)
 }
 
 // vehicleOdometer updates odometer
@@ -362,6 +388,14 @@ func (lp *Loadpoint) vehicleClimatePollAllowed() bool {
 	}
 
 	return (lp.Soc.Poll.Mode == loadpoint.PollConnected || lp.Soc.Poll.Mode == loadpoint.PollAlways) && lp.connected()
+}
+
+// isSocPending reports a connected vehicle whose first SoC read has not been attempted yet.
+// Bounded by socPendingTimeout so an unavailable vehicle api doesn't block charging.
+// shortcut: reads socUpdated and connectedTime unlocked from the optimizer goroutine, guard them if this races in practice
+func (lp *Loadpoint) isSocPending() bool {
+	return lp.connected() && !lp.vehicleHasFeature(api.Offline) &&
+		lp.socUpdated.IsZero() && lp.clock.Since(lp.connectedTime) < socPendingTimeout
 }
 
 // vehicleSocPollAllowed validates charging state against polling mode

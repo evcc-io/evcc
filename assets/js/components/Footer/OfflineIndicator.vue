@@ -171,6 +171,8 @@ export default defineComponent({
 		opacity var(--evcc-transition-fast) ease-in,
 		padding-bottom var(--evcc-transition-fast) ease-in;
 	padding-bottom: max(0.5rem, var(--safe-area-inset-bottom)) !important;
+	padding-left: calc(0.5rem + var(--safe-area-inset-left)) !important;
+	padding-right: calc(0.5rem + var(--safe-area-inset-right)) !important;
 	border-bottom: none;
 	border-left: none;
 	border-right: none;
@@ -184,6 +186,13 @@ export default defineComponent({
 		transform var(--evcc-transition-medium) ease-in,
 		opacity var(--evcc-transition-medium) ease-in,
 		padding-bottom var(--evcc-transition-fast) ease-in;
+}
+/* a sliding banner moves over controls while they are being clicked */
+@media (prefers-reduced-motion: reduce) {
+	.alert,
+	.alert.visible {
+		transition: none;
+	}
 }
 
 .fatal-icon {

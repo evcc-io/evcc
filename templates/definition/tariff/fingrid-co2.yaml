@@ -1,4 +1,5 @@
 template: fingrid-co2
+link: https://data.fingrid.fi/en/datasets/265
 products:
   - brand: Fingrid
     description:
@@ -10,6 +11,8 @@ requirements:
   evcc: ["skiptest"]
 group: co2
 countries: ["FI"]
+protocols: [http]
+cloud: true
 params:
   - preset: tariff-base
   - name: apiKey

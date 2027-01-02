@@ -1,12 +1,15 @@
 package plugin
 
 import (
+	"math"
 	"sync"
 	"testing"
 
 	sunspec "github.com/andig/gosunspec"
 	"github.com/andig/gosunspec/memory"
 	"github.com/andig/gosunspec/models/model704"
+	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -112,6 +115,105 @@ func TestSunspecBoolGetterInt(t *testing.T) {
 	got, err = g()
 	require.NoError(t, err)
 	require.True(t, got)
+}
+
+// TestSunspecFloatGetterNaN reports the not-implemented sentinel as api.ErrNotAvailable
+// instead of zero, so a dropout does not rebase energy totals (#33820).
+func TestSunspecFloatGetterNaN(t *testing.T) {
+	dev, block := newSunspecTestDevice(t)
+
+	mb := &ModbusSunspec{
+		log:    util.NewLogger("test"),
+		device: dev,
+		op:     modbus.SunSpecOperation{Model: model704.ModelID, Point: model704.WMaxLimPct},
+		scale:  1,
+	}
+
+	block.MustPoint(model704.WMaxLimPct_SF).SetScaleFactor(0)
+	block.MustPoint(model704.WMaxLimPct).SetUint16(50)
+	require.NoError(t, block.Write(model704.WMaxLimPct_SF, model704.WMaxLimPct))
+	res, err := mb.floatGetter()
+	require.NoError(t, err)
+	require.Equal(t, 50.0, res)
+
+	block.MustPoint(model704.WMaxLimPct).SetUint16(math.MaxUint16)
+	require.NoError(t, block.Write(model704.WMaxLimPct))
+	_, err = mb.floatGetter()
+	require.ErrorIs(t, err, api.ErrNotAvailable)
+
+	// nan option reports the sentinel as 0, as the modbus *nan encodings do
+	mb.nan = true
+	res, err = mb.floatGetter()
+	require.NoError(t, err)
+	require.Equal(t, 0.0, res)
+}
+
+// TestSunspecFloatGetterAlternative reads the next point if the first is not implemented.
+func TestSunspecFloatGetterAlternative(t *testing.T) {
+	dev, block := newSunspecTestDevice(t)
+
+	mb := &ModbusSunspec{
+		log:    util.NewLogger("test"),
+		device: dev,
+		op:     modbus.SunSpecOperation{Model: model704.ModelID, Point: model704.WMaxLimPct},
+		alt:    []modbus.SunSpecOperation{{Model: model704.ModelID, Point: model704.WMaxLimPctRvrt}},
+		scale:  1,
+	}
+
+	for _, c := range []struct {
+		first, second uint16
+		want          float64
+		err           error
+	}{
+		{50, 60, 50, nil},
+		{0, 60, 0, nil}, // zero is a valid reading
+		{math.MaxUint16, 60, 60, nil},
+		{math.MaxUint16, math.MaxUint16, 0, api.ErrNotAvailable},
+	} {
+		block.MustPoint(model704.WMaxLimPct_SF).SetScaleFactor(0)
+		block.MustPoint(model704.WMaxLimPct).SetUint16(c.first)
+		block.MustPoint(model704.WMaxLimPctRvrt).SetUint16(c.second)
+		require.NoError(t, block.Write(model704.WMaxLimPct_SF, model704.WMaxLimPct, model704.WMaxLimPctRvrt))
+
+		res, err := mb.floatGetter()
+		require.ErrorIs(t, err, c.err)
+		require.Equal(t, c.want, res)
+	}
+}
+
+// TestSunspecFloatGetterNonZero reads the next point if the first is zero.
+func TestSunspecFloatGetterNonZero(t *testing.T) {
+	dev, block := newSunspecTestDevice(t)
+
+	mb := &ModbusSunspec{
+		log:     util.NewLogger("test"),
+		device:  dev,
+		op:      modbus.SunSpecOperation{Model: model704.ModelID, Point: model704.WMaxLimPct},
+		alt:     []modbus.SunSpecOperation{{Model: model704.ModelID, Point: model704.WMaxLimPctRvrt}},
+		scale:   1,
+		nan:     true,
+		nonzero: true,
+	}
+
+	for _, c := range []struct {
+		first, second uint16
+		want          float64
+	}{
+		{50, 60, 50},
+		{0, 60, 60},
+		{math.MaxUint16, 60, 60},
+		{0, math.MaxUint16, 0},
+		{0, 0, 0},
+	} {
+		block.MustPoint(model704.WMaxLimPct_SF).SetScaleFactor(0)
+		block.MustPoint(model704.WMaxLimPct).SetUint16(c.first)
+		block.MustPoint(model704.WMaxLimPctRvrt).SetUint16(c.second)
+		require.NoError(t, block.Write(model704.WMaxLimPct_SF, model704.WMaxLimPct, model704.WMaxLimPctRvrt))
+
+		res, err := mb.floatGetter()
+		require.NoError(t, err)
+		require.Equal(t, c.want, res)
+	}
 }
 
 // TestSunspecConcurrentSharedDevice reads different points of one shared device

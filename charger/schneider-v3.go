@@ -19,7 +19,10 @@ package charger
 
 import (
 	"context"
+	"encoding/binary"
+	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/evcc-io/evcc/api"
@@ -31,35 +34,37 @@ import (
 
 // Schneider charger implementation
 type Schneider struct {
-	log  *util.Logger
-	conn *modbus.Connection
-	curr uint16
+	log   *util.Logger
+	conn  *modbus.Connection
+	curr  uint16
+	read  func(address, quantity uint16) ([]byte, error)
+	write func(address, value uint16) error
 }
 
 const (
-	schneiderRegEvState             = 1
-	schneiderRegOcppStatus          = 150
-	schneiderRegEvPresence          = 1150
-	schneiderRegCurrents            = 2999
-	schneiderRegVoltages            = 3027
-	schneiderRegPower               = 3059
-	schneiderRegEnergy              = 3203
-	schneiderRegLifebit             = 4000
-	schneiderRegSetCommand          = 4001
-	schneiderRegCommandStatus       = 4002
-	schneiderRegSetPoint            = 4004
-	schneiderRegChargingTime        = 4007
-	schneiderRegSessionChargingTime = 4009
-	schneiderRegLastStopCause       = 4011
+	schneiderRegEvState       = 1
+	schneiderRegOcppStatus    = 150
+	schneiderRegEvPresence    = 1150
+	schneiderRegCurrents      = 2999
+	schneiderRegVoltages      = 3027
+	schneiderRegPower         = 3059
+	schneiderRegEnergy        = 3203
+	schneiderRegLifebit       = 4000
+	schneiderRegSetCommand    = 4001
+	schneiderRegCommandStatus = 4002
+	schneiderRegSetPoint      = 4004
+	schneiderRegLastStopCause = 4011
 
-	schneiderDisabled = uint16(0)
+	schneiderDisabled   = uint16(0)
+	schneiderMaxCurrent = uint16(32)
 )
 
 func init() {
 	registry.AddCtx("schneider-v3", NewSchneiderV3FromConfig)
 }
 
-// https://download.schneider-electric.com/files?p_enDocType=Other+technical+guide&p_File_Name=GEX1969300-04.pdf&p_Doc_Ref=GEX1969300
+// EVlink Pro AC: GEX1969300 (FC03/FC06)
+// Charge Pro:    NAT3046700 (FC04/FC16)
 
 // NewSchneiderV3FromConfig creates a Schneider charger from generic config
 func NewSchneiderV3FromConfig(ctx context.Context, other map[string]any) (api.Charger, error) {
@@ -76,13 +81,13 @@ func NewSchneiderV3FromConfig(ctx context.Context, other map[string]any) (api.Ch
 
 // NewSchneiderV3 creates Schneider charger
 func NewSchneiderV3(ctx context.Context, settings modbus.TcpSettings) (api.Charger, error) {
+	if !sponsor.IsAuthorized() {
+		return nil, api.ErrSponsorRequired
+	}
+
 	conn, err := settings.Connection(ctx)
 	if err != nil {
 		return nil, err
-	}
-
-	if !sponsor.IsAuthorized() {
-		return nil, api.ErrSponsorRequired
 	}
 
 	log := util.NewLogger("schneider")
@@ -94,17 +99,46 @@ func NewSchneiderV3(ctx context.Context, settings modbus.TcpSettings) (api.Charg
 		curr: 6,
 	}
 
-	// get initial state from charger
+	// Charge Pro rejects FC03 with an exception, other errors must not switch protocols
 	b, err := wb.conn.ReadHoldingRegisters(schneiderRegSetPoint, 1)
-	if err != nil {
+	switch {
+	case err == nil:
+		wb.log.DEBUG.Println("using EVlink Pro protocol (FC03/FC06)")
+
+		wb.read = wb.conn.ReadHoldingRegisters
+		wb.write = func(address, value uint16) error {
+			_, err := wb.conn.WriteSingleRegister(address, value)
+			return err
+		}
+
+	case modbus.IsException(err):
+		b2, err2 := wb.conn.ReadInputRegisters(schneiderRegSetPoint, 1)
+		if err2 != nil {
+			return nil, fmt.Errorf("current limit: %w", errors.Join(err, err2))
+		}
+		b = b2
+
+		wb.log.DEBUG.Println("using Charge Pro protocol (FC04/FC16)")
+
+		wb.read = wb.conn.ReadInputRegisters
+		wb.write = func(address, value uint16) error {
+			b := make([]byte, 2)
+			binary.BigEndian.PutUint16(b, value)
+			_, err := wb.conn.WriteMultipleRegisters(address, 1, b)
+			return err
+		}
+
+	default:
 		return nil, fmt.Errorf("current limit: %w", err)
 	}
-	if u := encoding.Uint16(b); u > wb.curr {
+
+	// setpoint is 99 (unlimited) after charger startup, must not be restored by Enable
+	if u := encoding.Uint16(b); u > wb.curr && u <= schneiderMaxCurrent {
 		wb.curr = u
 	}
 
 	// heartbeat
-	b, err = wb.conn.ReadHoldingRegisters(schneiderRegLifebit, 1)
+	b, err = wb.read(schneiderRegLifebit, 1)
 	if err != nil {
 		return nil, fmt.Errorf("heartbeat timeout: %w", err)
 	}
@@ -116,14 +150,8 @@ func NewSchneiderV3(ctx context.Context, settings modbus.TcpSettings) (api.Charg
 }
 
 func (wb *Schneider) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
-		if _, err := wb.conn.WriteSingleRegister(schneiderRegLifebit, 1); err != nil {
+	for range util.WaitTicks(ctx, timeout) {
+		if err := wb.write(schneiderRegLifebit, 1); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}
 	}
@@ -131,7 +159,7 @@ func (wb *Schneider) heartbeat(ctx context.Context, timeout time.Duration) {
 
 // Status implements the api.Charger interface
 func (wb *Schneider) Status() (api.ChargeStatus, error) {
-	b, err := wb.conn.ReadHoldingRegisters(schneiderRegEvState, 1)
+	b, err := wb.read(schneiderRegEvState, 1)
 	if err != nil {
 		return api.StatusNone, err
 	}
@@ -152,7 +180,7 @@ func (wb *Schneider) Status() (api.ChargeStatus, error) {
 
 // Enabled implements the api.Charger interface
 func (wb *Schneider) Enabled() (bool, error) {
-	b, err := wb.conn.ReadHoldingRegisters(schneiderRegSetPoint, 1)
+	b, err := wb.read(schneiderRegSetPoint, 1)
 	if err != nil {
 		return false, err
 	}
@@ -167,13 +195,12 @@ func (wb *Schneider) Enable(enable bool) error {
 		u = wb.curr
 	}
 
-	_, err := wb.conn.WriteSingleRegister(schneiderRegSetPoint, u)
-	return err
+	return wb.write(schneiderRegSetPoint, u)
 }
 
 // MaxCurrent implements the api.Charger interface
 func (wb *Schneider) MaxCurrent(current int64) error {
-	_, err := wb.conn.WriteSingleRegister(schneiderRegSetPoint, uint16(current))
+	err := wb.write(schneiderRegSetPoint, uint16(current))
 	if err == nil {
 		wb.curr = uint16(current)
 	}
@@ -181,21 +208,44 @@ func (wb *Schneider) MaxCurrent(current int64) error {
 	return err
 }
 
-// CurrentPower implements the api.Meter interface
-func (wb *Schneider) CurrentPower() (float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(schneiderRegPower, 2)
+var _ api.CurrentGetter = (*Schneider)(nil)
+
+// GetMaxCurrent implements the api.CurrentGetter interface
+func (wb *Schneider) GetMaxCurrent() (float64, error) {
+	b, err := wb.read(schneiderRegSetPoint, 1)
 	if err != nil {
 		return 0, err
 	}
 
-	return float64(encoding.Float32LswFirst(b)) * 1e3, nil
+	// undefined setpoint (99) means unlimited
+	return float64(min(encoding.Uint16(b), schneiderMaxCurrent)), nil
+}
+
+// schneiderFloat decodes a float register pair, treating non-finite values as zero
+func schneiderFloat(b []byte) float64 {
+	f := float64(encoding.Float32LswFirst(b))
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0
+	}
+
+	return f
+}
+
+// CurrentPower implements the api.Meter interface
+func (wb *Schneider) CurrentPower() (float64, error) {
+	b, err := wb.read(schneiderRegPower, 2)
+	if err != nil {
+		return 0, err
+	}
+
+	return schneiderFloat(b) * 1e3, nil
 }
 
 var _ api.MeterEnergy = (*Schneider)(nil)
 
 // TotalEnergy implements the api.MeterEnergy interface
 func (wb *Schneider) TotalEnergy() (float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(schneiderRegEnergy, 4)
+	b, err := wb.read(schneiderRegEnergy, 4)
 	if err != nil {
 		return 0, err
 	}
@@ -219,57 +269,45 @@ func (wb *Schneider) Voltages() (float64, float64, float64, error) {
 
 // getPhaseValues returns 3 sequential phase values
 func (wb *Schneider) getPhaseValues(reg uint16) (float64, float64, float64, error) {
-	b, err := wb.conn.ReadHoldingRegisters(reg, 6)
+	b, err := wb.read(reg, 6)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 
 	var res [3]float64
 	for i := range res {
-		res[i] = float64(encoding.Float32LswFirst(b[4*i:]))
+		res[i] = schneiderFloat(b[4*i:])
 	}
 
 	return res[0], res[1], res[2], nil
-}
-
-var _ api.ChargeTimer = (*Schneider)(nil)
-
-// ChargeDuration implements the api.ChargeTimer interface
-func (wb *Schneider) ChargeDuration() (time.Duration, error) {
-	b, err := wb.conn.ReadHoldingRegisters(schneiderRegSessionChargingTime, 2)
-	if err != nil {
-		return 0, err
-	}
-
-	return time.Duration(encoding.Uint16(b)) * time.Second, nil
 }
 
 var _ api.Diagnosis = (*Schneider)(nil)
 
 // Diagnose implements the api.Diagnosis interface
 func (wb *Schneider) Diagnose() {
-	if b, err := wb.conn.ReadHoldingRegisters(schneiderRegEvState, 1); err == nil {
+	if b, err := wb.read(schneiderRegEvState, 1); err == nil {
 		fmt.Printf("\tevState:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(schneiderRegOcppStatus, 1); err == nil {
+	if b, err := wb.read(schneiderRegOcppStatus, 1); err == nil {
 		fmt.Printf("\tOCPP Status:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(schneiderRegEvPresence, 1); err == nil {
+	if b, err := wb.read(schneiderRegEvPresence, 1); err == nil {
 		fmt.Printf("\tevPresence:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(schneiderRegLifebit, 1); err == nil {
+	if b, err := wb.read(schneiderRegLifebit, 1); err == nil {
 		fmt.Printf("\tLifebit:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(schneiderRegSetCommand, 1); err == nil {
+	if b, err := wb.read(schneiderRegSetCommand, 1); err == nil {
 		fmt.Printf("\tSet command:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(schneiderRegCommandStatus, 2); err == nil {
-		fmt.Printf("\tCommand status:\t\t%d\n", encoding.Uint32(b))
+	if b, err := wb.read(schneiderRegCommandStatus, 2); err == nil {
+		fmt.Printf("\tCommand status:\t\t%d\n", encoding.Uint32LswFirst(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(schneiderRegSetPoint, 1); err == nil {
+	if b, err := wb.read(schneiderRegSetPoint, 1); err == nil {
 		fmt.Printf("\tSet Point:\t\t%d\n", encoding.Uint16(b))
 	}
-	if b, err := wb.conn.ReadHoldingRegisters(schneiderRegLastStopCause, 1); err == nil {
+	if b, err := wb.read(schneiderRegLastStopCause, 1); err == nil {
 		fmt.Printf("\tLast stop cause:\t%d\n", encoding.Uint16(b))
 	}
 }

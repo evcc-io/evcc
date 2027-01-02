@@ -28,12 +28,12 @@ type Socket struct {
 }
 
 func init() {
-	registry.Add("ws", NewSocketPluginFromConfig)
-	registry.Add("websocket", NewSocketPluginFromConfig)
+	registry.AddCtx("ws", NewSocketPluginFromConfig)
+	registry.AddCtx("websocket", NewSocketPluginFromConfig)
 }
 
 // NewSocketPluginFromConfig creates a HTTP provider
-func NewSocketPluginFromConfig(other map[string]any) (Plugin, error) {
+func NewSocketPluginFromConfig(ctx context.Context, other map[string]any) (Plugin, error) {
 	cc := struct {
 		URI               string
 		Headers           map[string]string
@@ -87,13 +87,15 @@ func NewSocketPluginFromConfig(other map[string]any) (Plugin, error) {
 	}
 
 	errC := make(chan error, 1)
-	go p.run(errC)
+	go p.run(ctx, errC)
 
 	if cc.Timeout > 0 {
 		select {
 		case <-p.val.Done():
 		case <-time.After(cc.Timeout):
 			return nil, api.ErrTimeout
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		case err := <-errC:
 			return nil, err
 		}
@@ -102,7 +104,7 @@ func NewSocketPluginFromConfig(other map[string]any) (Plugin, error) {
 	return p, nil
 }
 
-func (p *Socket) run(errC chan error) {
+func (p *Socket) run(ctx context.Context, errC chan error) {
 	var once sync.Once
 
 	headers := make(http.Header)
@@ -114,9 +116,9 @@ func (p *Socket) run(errC chan error) {
 		HTTPHeader: headers,
 	}
 
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), request.Timeout)
-		conn, _, err := websocket.Dial(ctx, p.url, opts)
+	for ctx.Err() == nil {
+		dialCtx, cancel := context.WithTimeout(ctx, request.Timeout)
+		conn, _, err := websocket.Dial(dialCtx, p.url, opts)
 		cancel()
 
 		if err != nil {
@@ -124,12 +126,15 @@ func (p *Socket) run(errC chan error) {
 			once.Do(func() { errC <- err })
 
 			p.log.ERROR.Println(err)
-			time.Sleep(retryDelay)
+			select {
+			case <-time.After(retryDelay):
+			case <-ctx.Done():
+			}
 			continue
 		}
 
 		for {
-			_, b, err := conn.Read(context.Background())
+			_, b, err := conn.Read(ctx)
 			if err != nil {
 				p.log.TRACE.Println("read:", err)
 				_ = conn.Close(websocket.StatusAbnormalClosure, "done")

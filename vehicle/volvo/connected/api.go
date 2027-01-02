@@ -52,7 +52,7 @@ func (v *API) Vehicles() ([]string, error) {
 	}), err
 }
 
-// Range provides range status api response
+// EnergyState provides energy state api response
 func (v *API) EnergyState(vin string) (EnergyState, error) {
 	uri := fmt.Sprintf("%s/energy/v2/vehicles/%s/state", ApiURL, vin)
 
@@ -62,11 +62,21 @@ func (v *API) EnergyState(vin string) (EnergyState, error) {
 	return res, err
 }
 
-// Range provides range status api response
+// OdometerState provides odometer status api response
 func (v *API) OdometerState(vin string) (OdometerState, error) {
 	uri := fmt.Sprintf("%s/connected-vehicle/v2/vehicles/%s/odometer", ApiURL, vin)
 
 	var res OdometerState
+	err := v.GetJSON(uri, &res)
+
+	return res, err
+}
+
+// LocationState provides location status api response
+func (v *API) LocationState(vin string) (LocationState, error) {
+	uri := fmt.Sprintf("%s/location/v1/vehicles/%s/location", ApiURL, vin)
+
+	var res LocationState
 	err := v.GetJSON(uri, &res)
 
 	return res, err

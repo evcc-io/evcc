@@ -1,4 +1,5 @@
 template: ews
+link: https://www.ews-schoenau.de/oekostrom/oekostrom-dynamisch/
 products:
   - brand: EWS Elektrizitätswerke Schönau
     description:
@@ -10,6 +11,8 @@ requirements:
     en: "You can request an API key at api@ews-schoenau.de"
 countries: ["DE"]
 group: price
+protocols: [http]
+cloud: true
 params:
   - name: apiKey
     type: string

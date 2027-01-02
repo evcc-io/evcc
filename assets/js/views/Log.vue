@@ -1,18 +1,22 @@
 <template>
-	<div class="root safe-area-inset">
-		<div class="container d-flex h-100 flex-column px-0 pb-0 pb-md-3">
-			<TopHeader :title="$t('log.title')" class="mx-4" />
-			<div class="logs d-flex flex-column overflow-hidden flex-grow-1 px-4 mx-2 mx-sm-4">
-				<div class="flex-grow-0 row py-4">
-					<div class="col-6 col-lg-3 mb-4 mb-lg-0 d-flex gap-2">
+	<div class="root container px-4 safe-area-inset">
+		<div class="d-flex h-100 flex-column">
+			<TopHeader :title="$t('log.title')" />
+			<div
+				class="round-box box-pull-out d-flex flex-column overflow-hidden flex-grow-1 py-0 px-3 px-sm-4"
+			>
+				<div class="filters row gy-4 gy-lg-0 py-3 py-sm-4">
+					<div class="col-6 col-lg-3 d-flex gap-2">
 						<div class="btn-group w-100 w-lg-auto d-flex">
 							<button
 								type="button"
-								class="btn text-nowrap d-flex gap-2 flex-grow-1 text-nowrap text-truncate"
+								class="btn d-flex justify-content-center gap-2 flex-grow-1 text-truncate"
+								:aria-label="$t('log.update')"
+								:aria-pressed="autoFollow"
 								:class="autoFollow ? 'btn-secondary' : 'btn-outline-secondary'"
 								@click="toggleAutoFollow"
 							>
-								<span class="text-nowrap text-truncate">
+								<span class="update-label text-nowrap text-truncate">
 									{{ $t("log.update") }}
 								</span>
 								<ProgressRing
@@ -32,14 +36,15 @@
 							>
 								<shopicon-regular-download
 									size="s"
-									class="icon"
+									class="icon d-flex"
 								></shopicon-regular-download>
 							</a>
 						</div>
 					</div>
-					<div class="col-6 offset-lg-1 col-lg-4 mb-4 mb-lg-0">
+					<div class="col-6 offset-lg-1 col-lg-4">
 						<input
-							v-model="search"
+							:value="q"
+							@input="changeSearch"
 							type="search"
 							class="form-control search"
 							:placeholder="$t('log.search')"
@@ -68,7 +73,7 @@
 							@update:model-value="changeAreas"
 							@open="updateAreas()"
 						>
-							{{ areasLabel }}
+							<span class="d-block text-truncate">{{ areasLabel }}</span>
 						</MultiSelect>
 					</div>
 				</div>
@@ -135,12 +140,12 @@ export default defineComponent({
 	props: {
 		areas: { type: Array as PropType<string[]>, default: () => [] },
 		level: { type: String, default: DEFAULT_LOG_LEVEL },
+		q: { type: String, default: "" },
 	},
 	data() {
 		return {
 			lines: [] as string[],
 			availableAreas: [] as string[],
-			search: "",
 			timeout: null as Timeout,
 			levels: LOG_LEVELS,
 			busy: false,
@@ -153,8 +158,7 @@ export default defineComponent({
 	computed: {
 		filteredLines() {
 			return this.lines.filter(
-				(line) =>
-					!this.search || line.toLowerCase().includes(this.search.toLocaleLowerCase())
+				(line) => !this.q || line.toLowerCase().includes(this.q.toLocaleLowerCase())
 			);
 		},
 		lineEntries() {
@@ -172,17 +176,22 @@ export default defineComponent({
 				return { key, className, line };
 			});
 		},
+		loadpointTitles(): Record<string, string> {
+			return Object.fromEntries(
+				(store.state?.loadpoints || []).map((lp, i) => [`lp-${i + 1}`, lp.title])
+			);
+		},
 		areaOptions() {
-			return this.availableAreas
-				.slice()
+			// selected areas stay selectable even when they have no log lines yet
+			return [...new Set([...this.availableAreas, ...this.areas])]
 				.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-				.map((area) => ({ name: area, value: area }));
+				.map((area) => ({ name: this.areaName(area), value: area }));
 		},
 		areasLabel() {
 			if (this.areas.length === 0) {
 				return this.$t("log.areas");
 			} else if (this.areas.length === 1) {
-				return this.areas[0];
+				return this.areaName(this.areas[0] as string);
 			} else {
 				return this.$t("log.nAreas", { count: this.areas.length });
 			}
@@ -225,6 +234,10 @@ export default defineComponent({
 	},
 	methods: {
 		handleDownloadClick,
+		areaName(area: string) {
+			const title = this.loadpointTitles[area];
+			return title ? `${area} (${title})` : area;
+		},
 		async updateLogs(showAll: boolean = false) {
 			// prevent concurrent requests
 			if (this.busy) return;
@@ -296,15 +309,24 @@ export default defineComponent({
 				this.startInterval();
 			}
 		},
-		updateQuery({ level: l, areas: a }: { level?: string; areas?: string[] }) {
+		updateQuery(
+			{ level: l, areas: a, q: s }: { level?: string; areas?: string[]; q?: string },
+			replace = false
+		) {
 			const newLevel = l || this.level;
 			const newAreas = a || this.areas;
+			const newSearch = s ?? this.q;
 
 			// reset to default level
 			const level = newLevel === DEFAULT_LOG_LEVEL ? undefined : newLevel;
 			const areas = newAreas.length ? newAreas.join(",") : undefined;
+			const q = newSearch || undefined;
 
-			this.$router.push({ query: { level, areas } });
+			// typing shouldn't spam the history
+			this.$router[replace ? "replace" : "push"]({ query: { level, areas, q } });
+		},
+		changeSearch(event: Event) {
+			this.updateQuery({ q: (event.target as HTMLInputElement).value }, true);
 		},
 		changeLevel(event: Event) {
 			this.updateQuery({ level: (event.target as HTMLSelectElement).value });
@@ -322,10 +344,8 @@ export default defineComponent({
 });
 </script>
 <style scoped>
-.logs {
-	border-radius: 2rem;
-	background: var(--evcc-box);
-}
+@import "../../css/breakpoints.css";
+
 .root {
 	height: 100vh;
 	height: 100dvh;
@@ -335,6 +355,31 @@ export default defineComponent({
 }
 .play {
 	transform: scale(1.2);
+}
+@media (--phone-landscape) {
+	.root {
+		--bottom-space: calc(var(--tab-bar-height) + 1rem);
+	}
+	.filters {
+		--bs-gutter-x: 0.5rem;
+		--bs-gutter-y: 0;
+		padding-block: 1rem !important;
+	}
+	.filters > * {
+		min-width: 0;
+		flex: 1;
+		margin-left: 0;
+	}
+	.filters > :first-child {
+		flex: 0 0 auto;
+		width: auto;
+	}
+	.filterLevel {
+		flex: 0 0 8rem;
+	}
+	.update-label {
+		display: none;
+	}
 }
 @keyframes fadeIn {
 	from {

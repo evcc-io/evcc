@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/core/soc"
 )
 
 var _ API = (*dummy)(nil)
@@ -27,6 +28,15 @@ func (v *dummy) GetMode() api.ChargeMode {
 
 // SetMode sets the charge mode
 func (v *dummy) SetMode(mode api.ChargeMode) {
+}
+
+// GetAlwaysCharge returns the always charge state
+func (v *dummy) GetAlwaysCharge() api.AlwaysCharge {
+	return ""
+}
+
+// SetAlwaysCharge sets the always charge state
+func (v *dummy) SetAlwaysCharge(ac api.AlwaysCharge) {
 }
 
 // GetMinSoc returns the min soc
@@ -73,3 +83,14 @@ func (v *dummy) GetPlanStrategy() api.PlanStrategy {
 func (v *dummy) SetPlanStrategy(strategy api.PlanStrategy) error {
 	return nil
 }
+
+func (v *dummy) ChargeGradient() soc.GradientStore {
+	return noStore{}
+}
+
+// noStore keeps nothing for vehicles without settings
+type noStore struct{}
+
+func (noStore) Get() soc.Gradient { return soc.Gradient{} }
+
+func (noStore) Set(soc.Gradient) error { return nil }

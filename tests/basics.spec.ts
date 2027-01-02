@@ -52,7 +52,7 @@ test.describe("session info", async () => {
     await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Solar");
     // by click on value
     await page.getByTestId("sessionInfoValue").first().click();
-    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Last 24h");
+    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Charged (24h)");
   });
   test("keep selection on reload", async ({ page }) => {
     await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Duration");
@@ -65,6 +65,18 @@ test.describe("session info", async () => {
     await page.reload();
     await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Solar");
   });
+  test("period groups", async ({ page }) => {
+    // session, 24h and 7d groups; the collapsed select hides its groups
+    const select = page.getByTestId("sessionInfoSelect").first().getByRole("combobox");
+    await expect(select.getByRole("group", { includeHidden: true })).toHaveCount(3);
+    await expect(select.getByRole("option", { name: "Solar" })).toHaveCount(3);
+    await expect(select.getByRole("option", { name: "Charged" })).toHaveCount(2);
+
+    await select.selectOption("last7dEnergy");
+    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Charged (7d)");
+    await page.reload();
+    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Charged (7d)");
+  });
 });
 
 test.describe("loadpoint settings", async () => {
@@ -72,7 +84,7 @@ test.describe("loadpoint settings", async () => {
     const minCurrentSelected = page.getByLabel("Min. current").locator("option:checked");
     const maxCurrentSelected = page.getByLabel("Max. current").locator("option:checked");
 
-    await page.getByTestId("loadpoint-settings-button").nth(1).click();
+    await page.getByRole("button", { name: "Settings" }).click();
     await expect(page.getByLabel("auto-switching")).not.toBeVisible();
     await expect(page.getByLabel("3 phase")).toBeChecked();
     await expect(page.getByLabel("1 phase")).not.toBeChecked();
@@ -87,12 +99,13 @@ test.describe("loadpoint settings", async () => {
 
 test.describe("network requests", async () => {
   test("no failed requests", async ({ page }) => {
-    await page.waitForLoadState("networkidle");
+    // leave the page first, a reload would abort its pending requests and count them as failed
+    await page.goto("about:blank");
 
     const failedRequests: string[] = [];
     page.on("requestfailed", (request) => failedRequests.push(request.url()));
 
-    await page.reload();
+    await page.goto("/");
     await page.waitForLoadState("networkidle");
 
     expect(failedRequests).toHaveLength(0);
