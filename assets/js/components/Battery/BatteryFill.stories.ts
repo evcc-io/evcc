@@ -1,5 +1,4 @@
 import BatteryFill from "./BatteryFill.vue";
-import colors, { batteryColor } from "@/colors";
 import { BATTERY_MODE } from "@/types/evcc";
 import type { Meta, StoryFn } from "@storybook/vue3";
 
@@ -12,7 +11,6 @@ export default {
   argTypes: {
     soc: { control: { type: "range", min: 0, max: 100 } },
     pvShare: { control: { type: "range", min: 0, max: 1, step: 0.01 } },
-    color: { control: "inline-radio", options: colors.batteryPalette },
     power: { control: "number", description: "W, + discharging / - charging" },
     mode: { control: "inline-radio", options: Object.values(BATTERY_MODE) },
   },
@@ -27,19 +25,19 @@ const Template: StoryFn<typeof BatteryFill> = (args) => ({
 });
 
 export const Mixed = Template.bind({});
-Mixed.args = { soc: 76, pvShare: 0.64, color: batteryColor(0), power: -800 };
+Mixed.args = { soc: 76, pvShare: 0.64, power: -800 };
 
 export const SolarOnly = Template.bind({});
-SolarOnly.args = { soc: 100, pvShare: 1, color: batteryColor(0), power: 0 };
+SolarOnly.args = { soc: 100, pvShare: 1, power: 0 };
 
 export const GridOnly = Template.bind({});
-GridOnly.args = { soc: 100, pvShare: 0, color: batteryColor(0), power: 0 };
+GridOnly.args = { soc: 100, pvShare: 0, power: 0 };
 
 export const SocOnly = Template.bind({});
-SocOnly.args = { soc: 55, color: batteryColor(0), power: 300 };
+SocOnly.args = { soc: 55, power: 300 };
 
 export const Empty = Template.bind({});
-Empty.args = { soc: 0, pvShare: 0.64, color: batteryColor(0), power: -600 };
+Empty.args = { soc: 0, pvShare: 0.64, power: -600 };
 
 const scenarios = [
   { label: "idle", power: 0, mode: undefined },
@@ -53,13 +51,13 @@ const scenarios = [
 export const AllStates = () => ({
   components: { BatteryFill },
   setup() {
-    return { scenarios, color: batteryColor(0) };
+    return { scenarios };
   },
   template: `
     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px;">
       <div v-for="s in scenarios" :key="s.label" style="display: flex; flex-direction: column; align-items: center; gap: 8px;">
         <div style="height: 120px">
-          <BatteryFill :soc="60" :pvShare="0.64" :color="color" :power="s.power" :mode="s.mode" />
+          <BatteryFill :soc="60" :pvShare="0.64" :power="s.power" :mode="s.mode" />
         </div>
         <small style="font-family: monospace; color: #666; font-size: 12px;">{{ s.label }}</small>
       </div>

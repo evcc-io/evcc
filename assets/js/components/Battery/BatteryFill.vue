@@ -21,7 +21,6 @@
 					v-if="pvHeight > 0"
 					class="pv-fill"
 					:class="{ 'solid-fill': !levels.mix }"
-					:style="solidStyle"
 					:x="INNER_X"
 					:y="INNER_BOTTOM - fillHeight"
 					:width="INNER_W"
@@ -102,7 +101,6 @@ export default defineComponent({
 	props: {
 		soc: { type: Number, default: 0 },
 		pvShare: Number,
-		color: { type: String, default: "" },
 		power: { type: Number, default: 0 }, // W, + discharging / - charging
 		mode: String as PropType<BATTERY_MODE>,
 	},
@@ -130,10 +128,6 @@ export default defineComponent({
 		},
 		pvHeight(): number {
 			return INNER_H * this.levels.pv;
-		},
-		solidStyle(): Record<string, string> | undefined {
-			if (this.levels.mix || !this.color) return undefined;
-			return { fill: this.color };
 		},
 		isLocked(): boolean {
 			return LOCKED_MODES.includes(this.mode as BATTERY_MODE);

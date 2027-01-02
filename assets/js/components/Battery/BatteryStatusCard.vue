@@ -1,29 +1,32 @@
 <template>
 	<Card data-testid="battery-status-card">
 		<div class="layout" :class="{ 'layout--stored': hasStored, 'layout--wide': wide }">
-			<BatteryFill
-				class="layout__fill"
-				:soc="soc"
-				:pv-share="pvShare"
-				:color="color"
-				:power="power"
-				:mode="controllable ? batteryMode : undefined"
-			/>
+			<div class="identity">
+				<BatteryFill
+					class="identity__fill"
+					:soc="soc"
+					:pv-share="pvShare"
+					:power="power"
+					:mode="controllable ? batteryMode : undefined"
+				/>
+				<div class="identity__title text-truncate" :style="{ color }" :title="title">
+					{{ title }}
+				</div>
+				<h3 class="value identity__soc m-0 fw-bold" :style="{ color }">
+					{{ fmtPercentage(soc) }}
+				</h3>
+				<div v-if="solarValue" class="identity__mix">
+					{{ solarValue }} {{ $t("battery.card.pvShare") }}
+				</div>
+			</div>
 
 			<div class="values">
-				<LabelAndValue :label="title" :color="color" align="start">
-					<h3 class="value m-0 fw-bold" :style="{ color }">
-						{{ fmtPercentage(soc) }}
-					</h3>
-				</LabelAndValue>
-
 				<LabelAndValue
-					class="text-center"
 					:label="$t('battery.card.energy')"
 					:value="energyKWh"
 					:valueFmt="energyFmt"
 					:extraValue="energySub"
-					align="center"
+					align="start"
 				>
 					<template v-if="!hasCapacity" #default>
 						<div class="text-warning">{{ $t("battery.card.capacityMissing") }}</div>
@@ -149,6 +152,10 @@ export default defineComponent({
 		co2Value(): string | undefined {
 			return typeof this.co2 === "number" ? this.fmtCo2Short(this.co2) : undefined;
 		},
+		solarValue(): string | undefined {
+			const { pvShare } = this;
+			return typeof pvShare === "number" ? this.fmtPercentage(pvShare * 100) : undefined;
+		},
 		powerValue(): string {
 			return this.fmtW(Math.abs(this.power), POWER_UNIT.AUTO);
 		},
@@ -206,23 +213,63 @@ export default defineComponent({
 	column-gap: 1rem;
 	align-items: stretch;
 }
-.layout__fill {
+.identity {
 	grid-row: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.25rem;
+	width: 6.25rem;
+	min-width: 0;
 }
-.layout--stored .layout__fill {
+.layout--stored .identity {
 	grid-row: 1 / span 2;
+}
+.identity__fill {
+	flex: 1 1 auto;
+	height: auto;
+	min-height: 3.75rem;
+}
+.identity__title,
+.identity__soc,
+.identity__mix {
+	flex: 0 0 auto;
+}
+.identity__title {
+	max-width: 100%;
+	min-height: 1.2em;
+	text-transform: uppercase;
+	font-size: 14px;
+	line-height: 1.2;
+	text-align: center;
+}
+.identity__soc {
+	line-height: 1.2;
+}
+.identity__mix {
+	font-size: 12px;
+	line-height: 1.25;
+	text-align: center;
+	white-space: nowrap;
 }
 .values {
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
+	grid-template-columns: repeat(2, minmax(0, max-content));
+	justify-content: center;
 	align-items: start;
-	gap: 0.5rem;
+	column-gap: 1.25rem;
+	padding-inline: 0.5rem;
 }
 .stored {
-	grid-template-columns: repeat(2, 1fr);
 	margin-top: 1rem;
 	padding-top: 1rem;
 	border-top: 1px solid var(--bs-border-color);
+}
+@media (--sm-and-up) {
+	.values {
+		column-gap: 2.5rem;
+		padding-inline: 1.5rem;
+	}
 }
 @media (--lg-and-up) {
 	/* card gap plus both card paddings, lines up with two device cards below */
@@ -230,13 +277,14 @@ export default defineComponent({
 		grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
 		column-gap: 1.5rem;
 	}
-	.layout--wide .layout__fill {
+	.layout--wide .identity {
 		grid-row: 1;
 	}
 	.layout--wide .stored {
 		margin-top: 0;
 		padding-top: 0;
 		padding-left: 1.5rem;
+		padding-right: 1.5rem;
 		border-top: 0;
 		border-left: 1px solid var(--bs-border-color);
 	}
@@ -244,5 +292,8 @@ export default defineComponent({
 .values :deep(.root) {
 	margin-bottom: 0;
 	min-width: 0;
+}
+.values :deep(.value) {
+	white-space: nowrap;
 }
 </style>
