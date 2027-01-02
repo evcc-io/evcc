@@ -60,7 +60,8 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import SiteModal from "./SiteModal.vue";
 import GeneralConfigEntry from "./GeneralConfigEntry.vue";
 import { openModal } from "@/configModal";
@@ -68,7 +69,7 @@ import store from "@/store";
 import formatter from "@/mixins/formatter";
 import { timeZoneMissing } from "@/utils/time";
 
-export default {
+export default defineComponent({
 	name: "GeneralConfig",
 	components: { SiteModal, GeneralConfigEntry },
 	mixins: [formatter],
@@ -101,9 +102,9 @@ export default {
 			return sec ? this.fmtDuration(sec) : "";
 		},
 		sponsorStatus() {
-			const sponsor = store.state?.sponsor || {};
-			const name = sponsor.status?.name;
-			const expiresSoon = sponsor.status?.expiresSoon;
+			const sponsor = store.state?.sponsor;
+			const name = sponsor?.status?.name;
+			const expiresSoon = sponsor?.status?.expiresSoon;
 			let textClass = "";
 			let badgeClass = "";
 			let title = name;
@@ -130,7 +131,7 @@ export default {
 	methods: {
 		openModal,
 	},
-};
+});
 </script>
 
 <style scoped>

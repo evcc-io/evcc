@@ -11,7 +11,7 @@
 		:disable-remove="!hasUiToken"
 		disable-cancel
 		@changed="$emit('changed')"
-		@open="showForm = false"
+		@open="editMode = false"
 	>
 		<template #default="{ values }">
 			<div class="mt-4 mb-3">
@@ -88,14 +88,15 @@
 	</JsonModal>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import JsonModal from "./JsonModal.vue";
 import Sponsor from "../Savings/Sponsor.vue";
 import SponsorTokenExpires from "../Savings/SponsorTokenExpires.vue";
 import store from "@/store";
 import { docsPrefix } from "@/i18n";
 import { cleanYaml } from "@/utils/cleanYaml";
-export default {
+export default defineComponent({
 	name: "SponsorModal",
 	components: { JsonModal, Sponsor, SponsorTokenExpires },
 	props: {
@@ -138,13 +139,14 @@ export default {
 		transformReadValues() {
 			return { token: "" };
 		},
-		handlePaste(event, values) {
+		handlePaste(event: ClipboardEvent, values: { token: string }) {
 			event.preventDefault();
-			const text = event.clipboardData.getData("text");
+			const text = event.clipboardData?.getData("text");
+			if (text === undefined) return;
 			values.token = cleanYaml(text, "sponsortoken").trim();
 		},
 	},
-};
+});
 </script>
 <style scoped>
 textarea {
