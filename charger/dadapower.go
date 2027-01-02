@@ -104,13 +104,7 @@ func NewDadapower(ctx context.Context, settings modbus.TcpSettings) (*Dadapower,
 }
 
 func (wb *Dadapower) heartbeat(ctx context.Context) {
-	for tick := time.Tick(time.Minute); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, time.Minute) {
 		if _, err := wb.conn.ReadInputRegisters(dadapowerRegFailsafeTimeout, 1); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)
 		}

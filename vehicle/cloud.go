@@ -24,11 +24,11 @@ type Cloud struct {
 }
 
 func init() {
-	registry.Add("cloud", NewCloudFromConfig)
+	registry.AddCtx("cloud", NewCloudFromConfig)
 }
 
 // NewCloudFromConfig creates a new vehicle
-func NewCloudFromConfig(other map[string]any) (api.Vehicle, error) {
+func NewCloudFromConfig(ctx context.Context, other map[string]any) (api.Vehicle, error) {
 	cc := struct {
 		embed `mapstructure:",squash"`
 		Brand string
@@ -58,7 +58,7 @@ func NewCloudFromConfig(other map[string]any) (api.Vehicle, error) {
 		client: pb.NewVehicleClient(conn),
 	}
 
-	err = v.prepareVehicle()
+	err = v.prepareVehicle(ctx)
 
 	v.chargeStateG = util.Cached(v.chargeState, cc.Cache)
 
@@ -66,14 +66,14 @@ func NewCloudFromConfig(other map[string]any) (api.Vehicle, error) {
 }
 
 // prepareVehicle obtains new vehicle handle from cloud server
-func (v *Cloud) prepareVehicle() error {
+func (v *Cloud) prepareVehicle(ctx context.Context) error {
 	req := &pb.NewRequest{
 		Token:  sponsor.Token(),
 		Type:   v.brand,
 		Config: v.config,
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*request.Timeout)
+	ctx, cancel := context.WithTimeout(ctx, 3*request.Timeout)
 	defer cancel()
 
 	res, err := v.client.New(ctx, req)
@@ -99,7 +99,7 @@ func (v *Cloud) chargeState() (float64, error) {
 		return 0, api.ErrMustRetry
 	}
 
-	if err != nil && strings.Contains(err.Error(), cloud.ErrVehicleNotAvailable.Error()) && v.prepareVehicle() == nil {
+	if err != nil && strings.Contains(err.Error(), cloud.ErrVehicleNotAvailable.Error()) && v.prepareVehicle(context.Background()) == nil {
 		req.VehicleId = v.vehicleID
 		res, err = v.client.SoC(ctx, req)
 	}

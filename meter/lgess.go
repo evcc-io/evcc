@@ -137,7 +137,7 @@ func (m *LgEss) batteryMode(batterySocLimits batterySocLimits) func(api.BatteryM
 			// example: batterySoc=50.7 -> set 51
 			return m.conn.BatteryMode("on", min(int(soc)+1, 100), true)
 		case api.BatteryCharge:
-			return m.conn.BatteryMode("on", int(batterySocLimits.MaxSoc), true)
+			return m.conn.BatteryMode("on", int(batterySocLimits.maxSoc()), true)
 		default:
 			return errInvalidBatteryMode(mode)
 		}

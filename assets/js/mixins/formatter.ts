@@ -221,6 +221,14 @@ export default defineComponent({
     },
     fmtDurationToTime(date: Date) {
       const diff = date.getTime() - new Date().getTime();
+      // @ts-expect-error - Intl.DurationFormat is a new API not yet in TS types
+      if (diff >= DAY_MS && Intl.DurationFormat) {
+        const hours = Math.round(diff / HOUR_MS);
+        const parts = { days: Math.floor(hours / 24), hours: hours % 24 };
+        // long units would need inflection within a sentence ("in 2 Tagen"),
+        // the period of a short one ("5 Std.") would double the one ending the sentence
+        return this.fmtDurationParts(parts, "short").replace(/\.$/, "");
+      }
       return this.fmtDuration(diff / 1000, true, "h");
     },
     fmtDurationNs(duration = 0, withUnit = true, minUnit = "s") {
@@ -264,9 +272,9 @@ export default defineComponent({
       const formatter = new Intl.DurationFormat(this.$i18n?.locale, { style });
       return formatter.format({ minutes, hours });
     },
-    fmtDurationParts(parts: Record<string, number>) {
+    fmtDurationParts(parts: Record<string, number>, style: "short" | "long" = "long") {
       // @ts-expect-error - Intl.DurationFormat is a new API not yet in TS types
-      return new Intl.DurationFormat(this.$i18n?.locale, { style: "long" }).format(parts);
+      return new Intl.DurationFormat(this.$i18n?.locale, { style }).format(parts);
     },
     fmtDayString(date: Date) {
       return dayKey(date);

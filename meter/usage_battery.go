@@ -239,12 +239,17 @@ type batterySocLimits struct {
 // Decorator returns an api.BatterySocLimiter decorator. The neutral defaults
 // (0/0 or 0/100) mean no limits configured.
 func (m *batterySocLimits) Decorator() func() (float64, float64, error) {
-	if m.MinSoc == 0 && (m.MaxSoc == 0 || m.MaxSoc == 100) {
+	if m.MinSoc == 0 && m.maxSoc() == 100 {
 		return nil
 	}
 	return func() (float64, float64, error) {
-		return m.MinSoc, m.MaxSoc, nil
+		return m.MinSoc, m.maxSoc(), nil
 	}
+}
+
+// maxSoc returns the max soc, 100 if not configured
+func (m *batterySocLimits) maxSoc() float64 {
+	return cmp.Or(m.MaxSoc, 100)
 }
 
 // batteryModesSocLimit are the modes implementable via soc limit
@@ -301,7 +306,7 @@ func (m *batterySocLimits) LimitController(socG func() (float64, error), limitSo
 			return limitSocS(min(100, max(soc, m.MinSoc)))
 
 		case api.BatteryCharge:
-			return limitSocS(m.MaxSoc)
+			return limitSocS(m.maxSoc())
 
 		// BatteryHoldCharge implementable via limit soc
 		default:
@@ -312,31 +317,73 @@ func (m *batterySocLimits) LimitController(socG func() (float64, error), limitSo
 
 type batterySocLimitsCtx struct {
 	MinSoc, MaxSoc any // static % value or float plugin
+
+	minG, maxG func() (float64, error) // resolved once, shared by limiter and controller
 }
 
 // var _ api.BatterySocLimiter = (*batterySocLimitsCtx)(nil)
 
+// getters return the soc limits. A limit the device has no value for does not
+// restrict the battery, read errors are returned.
 func (m *batterySocLimitsCtx) getters(ctx context.Context) (func() (float64, error), func() (float64, error), error) {
-	minG, err := resolveFloat(ctx, m.MinSoc)
+	if m.minG != nil && m.maxG != nil {
+		return m.minG, m.maxG, nil
+	}
+
+	resolve := func(name string, v any) (func() (float64, error), error) {
+		get, err := resolveFloat(ctx, v)
+		if errors.Is(err, plugin.ErrNoValue) {
+			// not all devices provide the limit
+			util.ContextLoggerWithDefault(ctx, util.NewLogger("battery")).DEBUG.Printf("%s: %v", name, err)
+			return nil, nil
+		}
+		return get, err
+	}
+
+	minG, err := resolve("minsoc", m.MinSoc)
 	if err != nil {
 		return nil, nil, err
 	}
-	maxG, err := resolveFloat(ctx, m.MaxSoc)
+	maxG, err := resolve("maxsoc", m.MaxSoc)
 	if err != nil {
 		return nil, nil, err
 	}
-	return minG, maxG, nil
+
+	log := util.ContextLoggerWithDefault(ctx, util.NewLogger("battery"))
+
+	var warn sync.Once
+
+	m.minG = func() (float64, error) {
+		v, err := floatOr0(minG)
+		if errors.Is(err, plugin.ErrNoValue) {
+			// 0 is a valid min soc
+			return 0, nil
+		}
+		return v, err
+	}
+
+	m.maxG = func() (float64, error) {
+		v, err := floatOr0(maxG)
+		if errors.Is(err, plugin.ErrNoValue) {
+			warn.Do(func() { log.WARN.Printf("maxsoc: %v, using 100%%", err) })
+			return 100, nil
+		}
+		if err != nil {
+			return 0, err
+		}
+		// a max soc of 0 means no limit
+		return cmp.Or(v, 100), nil
+	}
+
+	return m.minG, m.maxG, nil
 }
 
 // Decorator returns an api.BatterySocLimiter decorator. Each limit may be a
-// static number or a float plugin config; both unset means not configured.
+// static number or a float plugin config.
 func (m *batterySocLimitsCtx) Decorator(ctx context.Context) (func() (float64, float64, error), error) {
 	minG, maxG, err := m.getters(ctx)
 	if err != nil {
 		return nil, err
-	}
-	if minG == nil && maxG == nil {
-		return nil, nil
 	}
 	return floatPair(minG, maxG), nil
 }
@@ -350,7 +397,7 @@ func (m *batterySocLimitsCtx) LimitController(ctx context.Context, socG func() (
 	return func(mode api.BatteryMode) error {
 		switch mode {
 		case api.BatteryNormal:
-			minSoc, err := floatOr0(minG)
+			minSoc, err := minG()
 			if err != nil {
 				return err
 			}
@@ -361,14 +408,14 @@ func (m *batterySocLimitsCtx) LimitController(ctx context.Context, socG func() (
 			if err != nil {
 				return err
 			}
-			minSoc, err := floatOr0(minG)
+			minSoc, err := minG()
 			if err != nil {
 				return err
 			}
 			return limitSocS(min(100, max(soc, minSoc)))
 
 		case api.BatteryCharge:
-			maxSoc, err := floatOr0(maxG)
+			maxSoc, err := maxG()
 			if err != nil {
 				return err
 			}

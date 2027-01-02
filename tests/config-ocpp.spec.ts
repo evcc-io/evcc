@@ -5,6 +5,7 @@ import { expectModalVisible } from "./utils";
 import axios from "axios";
 
 test.use({ baseURL: baseUrl() });
+test.describe.configure({ mode: "parallel" });
 
 const OCPP_STATION_ID = "test-station-001";
 

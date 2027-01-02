@@ -263,9 +263,9 @@ func intHandler(set func(int) error, get func() int) http.HandlerFunc {
 	return handler(strconv.Atoi, set, get)
 }
 
-// countries where exporting grid-charged battery energy forfeits feed-in remuneration or is prohibited
-// (DE: §19 EEG, FR: EDF OA, US: NEM 3.0, AT: OeMAG/DSO contracts)
-var gridDischargeRestricted = []string{"DE", "FR", "US", "AT"}
+// countries where exporting grid-charged battery energy forfeits feed-in remuneration, is prohibited or not covered by prosumer rules
+// (DE: §19 EEG, FR: EDF OA, US: NEM 3.0, AT: OeMAG/DSO contracts, PL: art. 2 pt 27a RES Act)
+var gridDischargeRestricted = []string{"DE", "FR", "US", "AT", "PL"}
 
 // batteryGridDischargeHandler updates battery grid discharge. Enabling requires force=true unless the country rules it out.
 func batteryGridDischargeHandler(site site.API) http.HandlerFunc {

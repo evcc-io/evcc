@@ -179,13 +179,7 @@ func pceDecode(u uint16) (uint16, int) {
 func (wb *PCElectricModbus) heartbeat(ctx context.Context) {
 	var u uint16
 
-	for tick := time.Tick(pceHeartbeatInterval); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, pceHeartbeatInterval) {
 		u++
 		if _, err := wb.conn.WriteSingleRegister(pceRegHeartbeat, u); err != nil {
 			wb.log.ERROR.Println("heartbeat:", err)

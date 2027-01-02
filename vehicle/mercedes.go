@@ -1,5 +1,7 @@
 package vehicle
 
+// upstream: https://github.com/ReneNulschDE/mbapi2020 custom_components
+
 import (
 	"time"
 
