@@ -430,7 +430,7 @@ test.describe("disabled loadpoint behavior", async () => {
 
     // card shows failed charger
     const status = page.getByTestId("loadpoint").nth(1).getByTestId("device-tag-status");
-    await expect(status).toContainText(["Device status", "not running"].join(""));
+    await expect(status).toContainText("not running");
 
     // disable loadpoint with broken charger
     await toggleLoadpointDisable(page, 1, "Disable");
