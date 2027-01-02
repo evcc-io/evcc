@@ -371,7 +371,29 @@ func applyHems(site site.API, id int) {
 
 	// force-saved broken config has no instance
 	if instance != nil {
+		// republish when HEMS state updates
+		instance.SetUpdated(func() {
+			status := HemsStatus(true)
+			status.Status = HemsLimits(instance)
+			site.Publish(keys.Hems, status)
+		})
+
 		go instance.Run()
+	}
+}
+
+// HemsLimits returns the publish payload for the limits stated by the HEMS.
+func HemsLimits(instance api.HEMS) any {
+	return struct {
+		Dimmed              *bool    `json:"dimmed,omitempty"`
+		Curtailed           *int     `json:"curtailed,omitempty"`
+		MaxConsumptionPower *float64 `json:"maxConsumptionPower,omitempty"`
+		MaxProductionPower  *float64 `json:"maxProductionPower,omitempty"`
+	}{
+		Dimmed:              hemsapi.Dimmed(instance),
+		Curtailed:           instance.CurtailedPercent(),
+		MaxConsumptionPower: instance.MaxConsumptionPower(),
+		MaxProductionPower:  instance.MaxProductionPower(),
 	}
 }
 

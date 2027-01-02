@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -194,19 +195,35 @@ func TestDeleteDeviceRefs(t *testing.T) {
 
 type hemsTestSite struct {
 	deleteCircuitTestSite
-	hems *api.HEMS
+	hems      *api.HEMS
+	published *any
 }
 
 func (s hemsTestSite) GetHEMS() api.HEMS     { return *s.hems }
 func (s hemsTestSite) SetHEMS(hems api.HEMS) { *s.hems = hems }
-func (s hemsTestSite) Publish(string, any)   {}
+func (s hemsTestSite) Publish(key string, val any) {
+	if s.published != nil {
+		*s.published = val
+	}
+}
 
 type testHems struct {
 	api.HEMS
-	run chan struct{}
+	run     chan struct{}
+	updated *func()
 }
 
 func (h testHems) Run() { close(h.run) }
+
+func (h testHems) SetUpdated(f func()) {
+	if h.updated != nil {
+		*h.updated = f
+	}
+}
+
+func (h testHems) CurtailedPercent() *int        { return new(50) }
+func (h testHems) MaxConsumptionPower() *float64 { return nil }
+func (h testHems) MaxProductionPower() *float64  { return nil }
 
 func TestHemsRuntime(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
@@ -216,10 +233,12 @@ func TestHemsRuntime(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(t.Context())
-	instance := testHems{run: make(chan struct{})}
+	var onUpdate func()
+	instance := testHems{run: make(chan struct{}), updated: &onUpdate}
 	require.NoError(t, config.Hems().Add(config.NewConfigurableDevice[hemsapi.API](&conf, instance, cancel)))
 
-	site := hemsTestSite{hems: new(api.HEMS)}
+	var published any
+	site := hemsTestSite{hems: new(api.HEMS), published: &published}
 
 	applyHems(site, conf.ID)
 	assert.Equal(t, api.HEMS(instance), *site.hems)
@@ -228,6 +247,13 @@ func TestHemsRuntime(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("hems not started")
 	}
+
+	// status is republished when the hems updates
+	require.NotNil(t, onUpdate)
+	onUpdate()
+	status, err := json.Marshal(published)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"config":{"configured":true},"status":{"curtailed":50}}`, string(status))
 
 	// update stops the previous instance
 	ctx2, cancel2 := context.WithCancel(t.Context())
