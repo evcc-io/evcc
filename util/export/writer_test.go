@@ -26,3 +26,29 @@ func TestNormalizeValue_Rounding(t *testing.T) {
 		t.Errorf("Expected 43, got: %v", got)
 	}
 }
+
+type rowRecorder struct {
+	RowWriter
+	rows [][]any
+}
+
+func (r *rowRecorder) Write(row []any) error {
+	r.rows = append(r.rows, row)
+	return nil
+}
+
+func TestWriteRow_Percent(t *testing.T) {
+	share, empty := 0.123456, (*float64)(nil)
+	row := struct {
+		Share *float64 `format:"percent"`
+		Empty *float64 `format:"percent"`
+	}{&share, empty}
+
+	var r rowRecorder
+	if err := writeRow(&r, row); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.rows[0]; got[0] != 12.3456 || got[1] != nil {
+		t.Errorf("Expected [12.3456 <nil>], got: %v", got)
+	}
+}

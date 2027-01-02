@@ -174,7 +174,7 @@ func TestGridMeterOutageCurrentLimits(t *testing.T) {
 		{11, 16, 11}, // min current raised
 	} {
 		lp.minCurrent, lp.maxCurrent = tc.minCurrent, tc.maxCurrent
-		lp.Update(nil, 0, nil, nil, false, false, 0, nil, nil, nil)
+		lp.Update(nil, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 
 		assert.True(t, charger.enabled)
 		assert.Equal(t, tc.expected, charger.current)
@@ -205,7 +205,7 @@ func TestGridMeterOutageWelcomeCharge(t *testing.T) {
 
 		return charger, func(sitePower *float64) {
 			clock.Add(20 * time.Second)
-			lp.Update(sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
+			lp.Update(sitePower, 0, nil, nil, false, false, EnergyShares{}, nil, nil, nil)
 		}
 	}
 

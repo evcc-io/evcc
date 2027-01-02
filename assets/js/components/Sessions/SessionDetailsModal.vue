@@ -85,14 +85,23 @@
 							</div>
 						</td>
 					</tr>
-					<tr v-if="session.solarPercentage != null" data-testid="session-details-solar">
+					<tr v-if="session.autarky != null" data-testid="session-details-autarky">
+						<th class="align-baseline">
+							{{ $t("sessions.autarky") }}
+						</th>
+						<td>{{ fmtShare(session.autarky) }}</td>
+					</tr>
+					<tr v-if="batteryUsed" data-testid="session-details-pv">
 						<th class="align-baseline">
 							{{ $t("sessions.solar") }}
 						</th>
-						<td>
-							{{ fmtPercentage(session.solarPercentage, 1) }}
-							({{ fmtWh(solarEnergy, POWER_UNIT.AUTO) }})
-						</td>
+						<td>{{ fmtShare(session.pvShare ?? 0) }}</td>
+					</tr>
+					<tr v-if="batteryUsed" data-testid="session-details-battery">
+						<th class="align-baseline">
+							{{ $t("sessions.homeBattery") }}
+						</th>
+						<td>{{ fmtShare(session.batteryShare ?? 0) }}</td>
 					</tr>
 					<tr v-if="session.price != null" data-testid="session-details-price">
 						<th class="align-baseline">
@@ -218,7 +227,7 @@
 </template>
 
 <script lang="ts">
-import formatter from "@/mixins/formatter";
+import formatter, { POWER_UNIT } from "@/mixins/formatter";
 import Options from "../Vehicles/Options.vue";
 import CustomSelect from "../Helper/CustomSelect.vue";
 import GenericModal from "../Helper/GenericModal.vue";
@@ -257,12 +266,13 @@ export default defineComponent({
 			const grams = (this.session.co2PerKWh ?? 0) * (this.session.chargedEnergy ?? 0);
 			return this.fmtGrams(grams);
 		},
+		// without battery energy the solar share equals self-sufficiency
+		batteryUsed(): boolean {
+			return (this.session.batteryShare ?? 0) > 0;
+		},
 		avgPower() {
 			const hours = this.session.chargeDuration / 1e9 / 3600;
 			return this.chargedEnergy / hours;
-		},
-		solarEnergy() {
-			return this.chargedEnergy * (this.session.solarPercentage / 100);
 		},
 		socRange(): string {
 			const { socStart, socEnd } = this.session;
@@ -286,6 +296,10 @@ export default defineComponent({
 		},
 	},
 	methods: {
+		fmtShare(share: number): string {
+			const energy = this.fmtWh(this.chargedEnergy * share, POWER_UNIT.AUTO);
+			return `${this.fmtPercentage(share * 100, 1)} (${energy})`;
+		},
 		openSessionDetailsModal() {
 			(this.$refs["confirmModal"] as any)?.close();
 			(this.$refs["modal"] as any)?.open();

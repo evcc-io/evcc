@@ -17,7 +17,7 @@ var sessions Sessions
 
 func init() {
 	db.Register(func(db *gorm.DB) error {
-		if err := db.AutoMigrate(new(Session)); err != nil {
+		if err := migrate(db); err != nil {
 			return err
 		}
 
@@ -25,9 +25,28 @@ func init() {
 	})
 }
 
+func migrate(db *gorm.DB) error {
+	if err := db.AutoMigrate(new(Session)); err != nil {
+		return err
+	}
+
+	// solar_percentage (0-100) became autarky (0-1). Only empty values are filled, since an older
+	// version run in between adds the old column again and writes its new sessions there.
+	m := db.Migrator()
+	if !m.HasColumn(new(Session), "solar_percentage") {
+		return nil
+	}
+
+	if err := db.Exec(`UPDATE sessions SET autarky = solar_percentage / 100 WHERE autarky IS NULL`).Error; err != nil {
+		return err
+	}
+
+	return m.DropColumn(new(Session), "solar_percentage")
+}
+
 // NewStore creates a session store
 func NewStore(name string, db *gorm.DB) (*DB, error) {
-	err := db.AutoMigrate(new(Session))
+	err := migrate(db)
 
 	sessiondb := &DB{
 		log:  util.NewLogger("db"),

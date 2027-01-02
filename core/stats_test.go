@@ -13,7 +13,7 @@ func TestStatsCalculate(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 	require.NoError(t, db.Instance.AutoMigrate(new(session.Session)))
 
-	solar := 50.0
+	autarky := 0.5
 	for energy, finished := range map[float64]time.Time{
 		// 02:00 utc, sorts after the bound as text
 		1: time.Date(2026, 1, 1, 3, 0, 0, 0, time.FixedZone("", 3600)),
@@ -22,9 +22,9 @@ func TestStatsCalculate(t *testing.T) {
 		4: {},
 	} {
 		require.NoError(t, db.Instance.Create(&session.Session{
-			Finished:        finished,
-			ChargedEnergy:   energy,
-			SolarPercentage: &solar,
+			Finished:      finished,
+			ChargedEnergy: energy,
+			Autarky:       &autarky,
 		}).Error)
 	}
 
@@ -34,4 +34,5 @@ func TestStatsCalculate(t *testing.T) {
 	stats := NewStats()
 	require.Equal(t, 2.0, stats.calculate(from)["chargedKWh"])
 	require.Equal(t, 7.0, stats.calculate(time.Time{})["chargedKWh"])
+	require.Equal(t, 0.5, stats.calculate(time.Time{})["autarky"])
 }
