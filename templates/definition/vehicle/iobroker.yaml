@@ -15,6 +15,7 @@ requirements:
       Authentication can only be performed using `basic` authentication. If no password is provided, no authentication will be performed.
       When specifying the datapoints, ensure that they are correctly URL-encoded.
       For example, `bmw.0.WBA8E9G50GM091234#status` becomes `bmw.0.WBA8E9G50GM091234%23status`
+protocols: [http]
 params:
   - preset: vehicle-common
   - name: uri
@@ -47,8 +48,17 @@ params:
       en: Charging status
     type: string
     help:
-      en: Datapoint for charge status (A=disconnected, B=connected, C=charging)
-      de: Datenpunkt für Ladestatus (A=getrennt, B=verbunden, C=laden)
+      en: Datapoint for charge status (A=disconnected, B=connected, C=charging). If statusPlugged is set, this datapoint only distinguishes B/C (charging = CHARGINGACTIVE or true, or see statusC).
+      de: Datenpunkt für Ladestatus (A=getrennt, B=verbunden, C=laden). Ist statusPlugged gesetzt, unterscheidet dieser Datenpunkt nur B/C (laden = CHARGINGACTIVE oder true, oder siehe statusC).
+  - name: statusPlugged
+    description:
+      de: Fahrzeug angesteckt
+      en: Vehicle plugged in
+    type: string
+    advanced: true
+    help:
+      en: Optional separate datapoint for status A, requires charging status (plugged in = CONNECTED or true, or see statusA)
+      de: Optionaler separater Datenpunkt für Status A, benötigt Ladestatus (angesteckt = CONNECTED oder true, oder siehe statusA)
   - name: statusA
     description:
       de: Werte für Status A
@@ -184,15 +194,50 @@ render: |
     {{- end }}
   {{- end }}
   {{- if .status }}
+  {{- $a := .statusA | nospace | splitList "," | compact }}
+  {{- $b := .statusB | nospace | splitList "," | compact }}
+  {{- $c := .statusC | nospace | splitList "," | compact }}
   status:
+  {{- if .statusPlugged }}
+    source: combined
+    plugged:
+      source: http
+      headers:
+        - accept: text/plain;charset=UTF-8
+      uri: {{ .uri }}/rest-api/v1/state/{{ .statusPlugged }}/plain?extraPlain=true
+      cache: {{ .cache }}
+      quote: true
+      {{- if $a }}
+      jq: '. as $s | {{ toJson $a }} | index($s) == null'
+      {{- else }}
+      jq: '. as $s | ["true","1","CONNECTED"] | index($s) != null'
+      {{- end }}
+      {{- if .user }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
+    charging:
+      source: http
+      headers:
+        - accept: text/plain;charset=UTF-8
+      uri: {{ .uri }}/rest-api/v1/state/{{ .status }}/plain?extraPlain=true
+      cache: {{ .cache }}
+      quote: true
+      jq: '. as $s | {{ toJson ($c | default (list "true" "1" "CHARGINGACTIVE")) }} | index($s) != null'
+      {{- if .user }}
+      auth:
+        type: basic
+        user: {{ .user }}
+        password: {{ .password }}
+      {{- end }}
+  {{- else }}
     source: http
     headers:
       - accept: text/plain;charset=UTF-8
     uri: {{ .uri }}/rest-api/v1/state/{{ .status }}/plain?extraPlain=true
     cache: {{ .cache }}
-    {{- $a := .statusA | nospace | splitList "," | compact }}
-    {{- $b := .statusB | nospace | splitList "," | compact }}
-    {{- $c := .statusC | nospace | splitList "," | compact }}
     {{- if or $a $b $c }}
     quote: true
     jq: '. as $s | if {{ toJson $c }} | index($s) then "C" elif {{ toJson $b }} | index($s) then "B" elif {{ toJson $a }} | index($s) then "A" else $s end'
@@ -203,6 +248,7 @@ render: |
       user: {{ .user }}
       password: {{ .password }}
     {{- end }}
+  {{- end }}
   {{- end }}
   {{- if .limitSoc }}
   limitsoc:
