@@ -141,13 +141,7 @@ func NewMyPv(ctx context.Context, name string, settings modbus.TcpSettings, temp
 }
 
 func (wb *MyPv) heartbeat(ctx context.Context, timeout time.Duration) {
-	for tick := time.Tick(timeout); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
-
+	for range util.WaitTicks(ctx, timeout) {
 		wb.mu.Lock()
 		if wb.enabled && wb.power > 0 {
 			enabled, err := wb.deviceEnabled()

@@ -63,7 +63,12 @@
 			:label="$t('config.site.country.label')"
 			:help="help('country')"
 		>
-			<select :id="`${idPrefix}Country`" v-model="country" class="form-select">
+			<select
+				:id="`${idPrefix}Country`"
+				v-model="country"
+				class="form-select"
+				@change="onCountryChange"
+			>
 				<option value="">---</option>
 				<template v-if="browserCountry">
 					<option :value="browserCountry.code">{{ browserCountry.name }}</option>
@@ -88,6 +93,7 @@
 				:options="timezoneOptions"
 				:placeholder="timezonePlaceholder"
 				:invalid="timezoneInvalid"
+				@update:model-value="timezonePrefilled = false"
 			/>
 		</component>
 
@@ -210,6 +216,8 @@ export default defineComponent({
 			country: "",
 			// IANA name, empty follows the system
 			timezone: "",
+			// follows the country, also while it has no safe guess
+			timezonePrefilled: false,
 			gridConnection: GRID_CONNECTION.THREE_PHASE_FOUR_WIRE,
 			// coordinates or an address to search for
 			locationText: "",
@@ -402,6 +410,7 @@ export default defineComponent({
 			this.currency = store.state?.currency || CURRENCY.EUR;
 			this.country = store.state?.country || "";
 			this.timezone = this.timezoneConfigured || "";
+			this.timezonePrefilled = false;
 			this.gridConnection =
 				store.state?.gridConnection ?? GRID_CONNECTION.THREE_PHASE_FOUR_WIRE;
 			this.initial = {
@@ -464,15 +473,19 @@ export default defineComponent({
 		prefill({ country }: Place) {
 			if (!country || !COUNTRIES.includes(country)) return;
 			this.country = country;
-			if (this.timezone) return;
+			this.prefillTimezone();
+		},
+		onCountryChange() {
+			if (this.timezonePrefilled) this.prefillTimezone();
+		},
+		prefillTimezone() {
+			if (this.timezone && !this.timezonePrefilled) return;
 			// countries with several time zones: only the one of the browser is a safe guess
-			const zones = countryTimeZones(country);
+			const zones = countryTimeZones(this.country);
 			const browser = browserTimeZone();
-			if (browser && zones.includes(browser)) {
-				this.timezone = browser;
-			} else if (zones.length === 1) {
-				this.timezone = zones[0]!;
-			}
+			const single = zones.length === 1 ? zones[0]! : "";
+			this.timezone = browser && zones.includes(browser) ? browser : single;
+			this.timezonePrefilled = true;
 		},
 		async save() {
 			if (this.timezoneInvalid) {

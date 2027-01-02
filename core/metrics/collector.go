@@ -31,6 +31,8 @@ type Collector struct {
 	statsCache EnergyStats
 	peakSlot   time.Time  // cache key for peakDays
 	peakDays   []*float64 // month's per-day max slot energy in kWh, index 0 is the 1st
+	etaDay     time.Time  // cache key for eta
+	eta        float64    // round trip efficiency
 }
 
 func NewCollector(group, name, title string, opt ...func(*Accumulator)) (*Collector, error) {

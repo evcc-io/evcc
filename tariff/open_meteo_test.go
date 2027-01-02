@@ -27,7 +27,7 @@ func openMeteoConfig(params map[string]any) map[string]any {
 
 func openMeteoForecast(t *testing.T, params map[string]any, input string) (string, api.Rates) {
 	t.Helper()
-	instance, err := templates.RenderInstance(templates.Tariff, openMeteoConfig(params))
+	instance, err := templates.RenderInstance(t.Context(), templates.Tariff, openMeteoConfig(params))
 	require.NoError(t, err)
 	forecast := instance.Other["forecast"].(map[string]any)
 	query, err := gojq.Parse(forecast["jq"].(string))
@@ -44,7 +44,7 @@ func TestOpenMeteoHorizonValidation(t *testing.T) {
 		"1", "1,2", "0,,0", "0,1,2,", "0,1,-1", "0,1,90.1", "0,1,NaN", "0,1,Inf",
 		"auto", "0,foo,3", "0,1,2] | .", []any{0, 1, 2},
 	} {
-		_, err := templates.RenderInstance(templates.Tariff, openMeteoConfig(map[string]any{"horizon": value}))
+		_, err := templates.RenderInstance(t.Context(), templates.Tariff, openMeteoConfig(map[string]any{"horizon": value}))
 		assert.ErrorContains(t, err, "horizon", "%v", value)
 	}
 }

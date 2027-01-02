@@ -130,6 +130,8 @@ type Site struct {
 
 	solarScaleCached func() (float64, error) // util.Cached wrapper around querySolarScale
 
+	forecastMu sync.Mutex // serializes forecast publishing
+
 	homeExclusion *homeExclusion // home profile day exclusion of the current day, guarded by optimizerMu
 }
 
@@ -844,7 +846,8 @@ func (site *Site) updateBatteryMeters() {
 		}
 
 		if bpl, ok := api.Cap[api.BatteryPowerLimiter](meter); ok && maxDischargePower >= 0 {
-			empty := mm[i].Soc != nil && mm[i].MinSoc != nil && *mm[i].Soc <= *mm[i].MinSoc
+			// without min soc the battery is empty at 0%
+			empty := mm[i].Soc != nil && *mm[i].Soc <= lo.FromPtr(mm[i].MinSoc)
 
 			if !empty {
 				_, discharge, err := bpl.GetPowerLimits()
@@ -863,6 +866,15 @@ func (site *Site) updateBatteryMeters() {
 		mm[i].Controllable = new(controllable)
 		if controllable {
 			mm[i].Modes = lo.Map(ctrl.BatteryModes(), func(m api.BatteryMode, _ int) string { return m.String() })
+		}
+
+		// round trip efficiency the battery stock and the optimizer calculate with
+		if c, ok := site.collectors[dev.Config().Name]; ok {
+			eff, err := c.RoundTripEfficiency(time.Now())
+			if err != nil {
+				site.log.ERROR.Printf("battery %d efficiency: %v", i+1, err)
+			}
+			mm[i].Efficiency = new(eff)
 		}
 	}
 
@@ -1657,6 +1669,28 @@ func (site *Site) loopLoadpoints(next chan<- updater) {
 	}
 }
 
+// updateAfterStartup updates all loadpoints once, the control loop would let them wait for their turn.
+// Without site power they can only reduce or stop: vehicles take time to draw a new offer,
+// until then a circuit would grant its headroom to each loadpoint.
+func (site *Site) updateAfterStartup(stopC <-chan struct{}) {
+	// errors have already been logged by the first update
+	consumption, _ := site.tariffRates(api.TariffUsagePlanner)
+	feedin, _ := site.tariffRates(api.TariffUsageFeedIn)
+
+	for _, lp := range site.activeLoadpoints() {
+		select {
+		case <-stopC:
+		default:
+			lp.Update(nil, 0, consumption, feedin, false, false, 0, nil, nil, site.dimState)
+		}
+	}
+
+	// requests queued meanwhile would offer the same headroom again
+	for len(site.lpUpdateChan) > 0 {
+		(<-site.lpUpdateChan).dequeued()
+	}
+}
+
 // Run is the main control loop. It reacts to trigger events by
 // updating measurements and executing control logic.
 func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
@@ -1674,16 +1708,7 @@ func (site *Site) Run(stopC chan struct{}, interval time.Duration) {
 
 	site.update(<-loadpointChan) // start immediately
 
-	// the loop below updates one loadpoint per interval, don't let the others wait for their turn after startup
-	for _, lp := range startupOrder(site.activeLoadpoints()) {
-		select {
-		case <-stopC:
-			return
-		default:
-		}
-
-		site.update(lp)
-	}
+	site.updateAfterStartup(stopC)
 
 	for tick := time.Tick(interval); ; {
 		select {

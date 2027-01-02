@@ -217,7 +217,7 @@ jobs:
         uses: ./.github/actions/setup-bun
 
       - name: Run Claude PR Labeler
-        uses: anthropics/claude-code-action@eb56b6666facdbd501035f4a0269d8caee2e7a8b # v1.0.289
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           path_to_bun_executable: ${{ steps.bun.outputs.path }}
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -261,10 +261,20 @@ jobs:
 
                The `bug` label qualifies a pull request for backport into a bugfix
                release, so be reluctant with it. A fix-looking diff or body is not
-               enough. Apply `bug` ONLY when the body references an issue
-               (`fixes #N`, `closes #N`, `#N`) whose type is Bug; check with
+               enough. Apply `bug` ONLY when the body closes an issue with a GitHub
+               closing keyword (any form of fix, close or resolve: `fix #N`,
+               `fixes #N`, `closed #N`, ...) whose type is Bug; check with
                `gh api repos/${{ github.repository }}/issues/N --jq '.type.name'`.
-               No referenced issue, or a referenced issue without type Bug: no `bug`.
+               No closed issue, an issue that is only mentioned (`refs #N`,
+               `follows up on #N`, `reverts #N`), or an issue without type Bug: no `bug`.
+
+               The `enhancement` label is for new evcc functionality. A pull request
+               that only adds or extends a single device, vehicle or tariff integration
+               is covered by its area label alone.
+
+               An area label needs the pull request to be about that area as the
+               label's description states it. Touching a file of the area while
+               changing something else is not enough.
 
             Do NOT post a comment, modify any code, or push anything. Labeling is the
             only action for pull requests.

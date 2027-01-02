@@ -38,6 +38,21 @@ func (n *Null) ChargeDuration() (time.Duration, error) {
 	return 0, nil
 }
 
+func newTestLoadpoint(charger api.Charger) *Loadpoint {
+	return &Loadpoint{
+		log:         util.NewLogger("foo"),
+		bus:         evbus.New(),
+		clock:       clock.NewMock(),
+		charger:     charger,
+		chargeMeter: newChargeMeter(&Null{}),
+		chargeRater: &Null{},
+		chargeTimer: &Null{},
+		wakeUpTimer: NewTimer(),
+		minCurrent:  minA,
+		maxCurrent:  maxA,
+	}
+}
+
 func attachListeners(t *testing.T, lp *Loadpoint) {
 	t.Helper()
 
@@ -48,6 +63,11 @@ func attachListeners(t *testing.T, lp *Loadpoint) {
 
 	// the optimizer runs async- without a logger its panic recovery panics again
 	lp.Prepare(&Site{log: util.NewLogger("site")}, nil, nil, nil)
+}
+
+// updateLoadpoint runs a control cycle with given site power and neutral values for all other inputs
+func updateLoadpoint(lp *Loadpoint, sitePower float64) {
+	lp.Update(&sitePower, 0, nil, nil, false, false, 0, nil, nil, nil)
 }
 
 func TestNew(t *testing.T) {
@@ -123,21 +143,11 @@ func TestUpdatePowerZero(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		charger := api.NewMockCharger(ctrl)
 
-		lp := &Loadpoint{
-			log:         util.NewLogger("foo"),
-			bus:         evbus.New(),
-			clock:       clock,
-			charger:     charger,
-			chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-			chargeRater: &Null{},                 // silence nil panics
-			chargeTimer: &Null{},                 // silence nil panics
-			wakeUpTimer: NewTimer(),
-			minCurrent:  minA,
-			maxCurrent:  maxA,
-			phases:      1,
-			solarShare:  1,
-			status:      tc.status, // no status change
-		}
+		lp := newTestLoadpoint(charger)
+		lp.clock = clock
+		lp.phases = 1
+		lp.solarShare = 1
+		lp.status = tc.status // no status change
 
 		attachListeners(t, lp)
 
@@ -151,7 +161,7 @@ func TestUpdatePowerZero(t *testing.T) {
 
 		lp.mode = tc.mode
 		lp.alwaysCharge = tc.alwaysCharge
-		lp.Update(new(0.0), 0, nil, nil, false, false, 0, nil, nil, nil) // false,sitePower false,0
+		updateLoadpoint(lp, 0) // false,sitePower false,0
 
 		ctrl.Finish()
 	}
@@ -360,28 +370,17 @@ func TestDisableAndEnableAtTargetSoc(t *testing.T) {
 
 	socEstimator := soc.NewEstimator(util.NewLogger("foo"), vehicle)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		charger:     charger,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: &Null{},                 // silence nil panics
-		chargeTimer: &Null{},                 // silence nil panics
-		progress:    NewProgress(0, 10),      // silence nil panics
-		wakeUpTimer: NewTimer(),              // silence nil panics
-		// coordinator:   coordinator.NewDummy(), // silence nil panics
-		minCurrent:   minA,
-		maxCurrent:   maxA,
-		vehicle:      vehicle,      // needed for targetSoc check
-		socEstimator: socEstimator, // instead of vehicle: vehicle,
-		mode:         api.ModeNow,
-		limitSoc:     90, // session limit
-		Soc: loadpoint.SocConfig{
-			Poll: loadpoint.PollConfig{
-				Mode:     loadpoint.PollConnected, // allow polling when connected
-				Interval: pollInterval,
-			},
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
+	lp.progress = NewProgress(0, 10) // silence nil panics
+	lp.vehicle = vehicle             // needed for targetSoc check
+	lp.socEstimator = socEstimator   // instead of vehicle: vehicle,
+	lp.mode = api.ModeNow
+	lp.limitSoc = 90 // session limit
+	lp.Soc = loadpoint.SocConfig{
+		Poll: loadpoint.PollConfig{
+			Mode:     loadpoint.PollConnected, // allow polling when connected
+			Interval: pollInterval,
 		},
 	}
 
@@ -396,7 +395,7 @@ func TestDisableAndEnableAtTargetSoc(t *testing.T) {
 	charger.EXPECT().Status().Return(api.StatusC, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().MaxCurrent(int64(maxA)).Return(nil)
-	lp.Update(new(500.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 500)
 	ctrl.Finish()
 
 	t.Log("charging above target - soc deactivates charger")
@@ -405,7 +404,7 @@ func TestDisableAndEnableAtTargetSoc(t *testing.T) {
 	charger.EXPECT().Status().Return(api.StatusC, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Enable(false).Return(nil)
-	lp.Update(new(500.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 500)
 	ctrl.Finish()
 
 	t.Log("deactivated charger changes status to B")
@@ -413,14 +412,14 @@ func TestDisableAndEnableAtTargetSoc(t *testing.T) {
 	vehicle.EXPECT().Soc().Return(95.0, nil)
 	charger.EXPECT().Status().Return(api.StatusB, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
-	lp.Update(new(-500.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -500)
 	ctrl.Finish()
 
 	t.Log("soc has risen below target - soc update prevented by timer")
 	clock.Add(5 * time.Minute)
 	charger.EXPECT().Status().Return(api.StatusB, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
-	lp.Update(new(-500.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -500)
 	ctrl.Finish()
 
 	t.Log("soc has fallen below target - soc update timer expired")
@@ -430,7 +429,7 @@ func TestDisableAndEnableAtTargetSoc(t *testing.T) {
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().MaxCurrent(int64(maxA)).Return(nil)
 	charger.EXPECT().Enable(true).Return(nil)
-	lp.Update(new(-500.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -500)
 	ctrl.Finish()
 }
 
@@ -439,21 +438,11 @@ func TestSetModeAndSocAtDisconnect(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	charger := api.NewMockCharger(ctrl)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		settings:    settings.NewDatabaseSettingsAdapter("foo"),
-		charger:     charger,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: &Null{},                 // silence nil panics
-		chargeTimer: &Null{},                 // silence nil panics
-		wakeUpTimer: NewTimer(),
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		status:      api.StatusC,
-		DefaultMode: api.ModeOff, // default mode
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
+	lp.settings = settings.NewDatabaseSettingsAdapter("foo")
+	lp.status = api.StatusC
+	lp.DefaultMode = api.ModeOff // default mode
 
 	attachListeners(t, lp)
 
@@ -465,14 +454,14 @@ func TestSetModeAndSocAtDisconnect(t *testing.T) {
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Status().Return(api.StatusC, nil)
 	charger.EXPECT().MaxCurrent(int64(maxA)).Return(nil)
-	lp.Update(new(500.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 500)
 
 	t.Log("switch off when disconnected")
 	clock.Add(5 * time.Minute)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Status().Return(api.StatusA, nil)
 	charger.EXPECT().Enable(false).Return(nil)
-	lp.Update(new(-300.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -300)
 
 	if mode := lp.GetMode(); mode != api.ModeOff {
 		t.Error("unexpected mode", mode)
@@ -493,7 +482,8 @@ func cacheExpecter(t *testing.T, lp *Loadpoint) (*util.ParamCache, func(key stri
 	go cache.Run(paramC)
 
 	expect := func(key string, val any) {
-		time.Sleep(100 * time.Millisecond) // wait for cache to catch up
+		// unbuffered, hence accepted only after all previous values are cached
+		paramC <- util.Param{Val: util.Snapshot(func([]util.Param) {})}
 
 		p := cache.Get(key)
 		assert.Equal(t, val, p.Val, key)
@@ -523,19 +513,10 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	charger := api.NewMockCharger(ctrl)
 	rater := api.NewMockChargeRater(ctrl)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		charger:     charger,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: rater,
-		chargeTimer: &Null{}, // silence nil panics
-		wakeUpTimer: NewTimer(),
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		status:      api.StatusC,
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
+	lp.chargeRater = rater
+	lp.status = api.StatusC
 
 	attachListeners(t, lp)
 
@@ -550,14 +531,14 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	rater.EXPECT().ChargedEnergy().Return(0.0, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Status().Return(api.StatusC, nil)
-	lp.Update(new(-1.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -1)
 
 	t.Log("at 1:00h charging at 5 kWh")
 	clock.Add(time.Hour)
 	rater.EXPECT().ChargedEnergy().Return(5.0, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Status().Return(api.StatusC, nil)
-	lp.Update(new(-1.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -1)
 	expectCache("chargedEnergy", 5000.0)
 
 	t.Log("at 1:00h stop charging at 5 kWh")
@@ -565,7 +546,7 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	rater.EXPECT().ChargedEnergy().Return(5.0, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Status().Return(api.StatusB, nil)
-	lp.Update(new(-1.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -1)
 	expectCache("chargedEnergy", 5000.0)
 
 	t.Log("at 1:00h restart charging at 5 kWh")
@@ -573,7 +554,7 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	rater.EXPECT().ChargedEnergy().Return(5.0, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Status().Return(api.StatusC, nil)
-	lp.Update(new(-1.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -1)
 	expectCache("chargedEnergy", 5000.0)
 
 	t.Log("at 1:30h continue charging at 7.5 kWh")
@@ -581,7 +562,7 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	rater.EXPECT().ChargedEnergy().Return(7.5, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Status().Return(api.StatusC, nil)
-	lp.Update(new(-1.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -1)
 	expectCache("chargedEnergy", 7500.0)
 
 	t.Log("at 2:00h stop charging at 10 kWh")
@@ -589,7 +570,7 @@ func TestChargedEnergyAtDisconnect(t *testing.T) {
 	rater.EXPECT().ChargedEnergy().Return(10.0, nil)
 	charger.EXPECT().Enabled().Return(lp.enabled, nil)
 	charger.EXPECT().Status().Return(api.StatusB, nil)
-	lp.Update(new(-1.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, -1)
 	expectCache("chargedEnergy", 10000.0)
 
 	ctrl.Finish()
@@ -869,18 +850,8 @@ func TestConnectionDurationDropDetection(t *testing.T) {
 	ch.EXPECT().Enabled().AnyTimes().Return(true, nil)
 	ch.EXPECT().MaxCurrent(int64(minA)).Return(nil)
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		charger:     charger,
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: &Null{},                 // silence nil panics
-		chargeTimer: &Null{},                 // silence nil panics
-		wakeUpTimer: NewTimer(),              // silence nil panics
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
 
 	attachListeners(t, lp)
 
@@ -892,7 +863,7 @@ func TestConnectionDurationDropDetection(t *testing.T) {
 	lp.connectedTime = connectedTime
 
 	ct.EXPECT().ConnectionDuration().Return(0*time.Second, nil)
-	lp.Update(new(500.0), 0, nil, nil, false, false, 0, nil, nil, nil)
+	updateLoadpoint(lp, 500)
 	ctrl.Finish()
 
 	assert.NotEqual(t, connectedTime, lp.connectedTime)
@@ -917,18 +888,8 @@ func TestWelcomeChargeExpires(t *testing.T) {
 		api.WelcomeCharge,
 	})
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock,
-		charger:     charger,
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		chargeMeter: newChargeMeter(&Null{}), // silence nil panics
-		chargeRater: &Null{},                 // silence nil panics
-		chargeTimer: &Null{},                 // silence nil panics
-		wakeUpTimer: NewTimer(),              // silence nil panics
-	}
+	lp := newTestLoadpoint(charger)
+	lp.clock = clock
 
 	attachListeners(t, lp)
 
