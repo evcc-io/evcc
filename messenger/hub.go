@@ -108,10 +108,12 @@ func (h *Hub) apply(ev Event, tmpl string) (string, error) {
 			attr["vehicleMinSoc"] = v.GetMinSoc()
 			attr["vehiclePlanTime"], attr["vehiclePlanSoc"] = v.GetPlanSoc()
 
-			instance := v.Instance()
-			attr["vehicleTitle"] = instance.GetTitle()
-			attr["vehicleIcon"] = instance.Icon()
-			attr["vehicleCapacity"] = instance.Capacity()
+			// a vehicle saved with a broken config has no instance
+			if instance := v.Instance(); instance != nil {
+				attr["vehicleTitle"] = instance.GetTitle()
+				attr["vehicleIcon"] = instance.Icon()
+				attr["vehicleCapacity"] = instance.Capacity()
+			}
 		}
 	}
 
