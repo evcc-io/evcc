@@ -185,7 +185,56 @@ func (lp *Loadpoint) GetPlan(targetTime time.Time, requiredDuration, preconditio
 		}
 	}
 
-	return lp.planner.Plan(requiredDuration, precondition, targetTime, continuous)
+	plan := lp.planner.Plan(requiredDuration, precondition, targetTime, continuous)
+	if lp.site == nil {
+		return plan
+	}
+
+	// plan longer for what load management is expected to throttle
+	if available := lp.site.LoadManagementPower(lp, targetTime); len(available) > 0 {
+		minPower, maxPower := lp.EffectiveMinPower(), lp.PlanMaxPower()
+
+		duration := requiredDuration
+		for range 3 {
+			missing := requiredDuration - unthrottledDuration(plan, available, minPower, maxPower)
+			if missing <= 0 {
+				break
+			}
+
+			duration += missing
+			plan = lp.planner.Plan(duration, precondition, targetTime, continuous)
+		}
+
+		if duration > requiredDuration {
+			lp.log.TRACE.Printf("plan: load management extends plan by %v", (duration - requiredDuration).Round(time.Second))
+		}
+	}
+
+	return plan
+}
+
+// unthrottledDuration returns the plan's duration at max power once limited to the available power (W).
+// Power below min power does not charge.
+func unthrottledDuration(plan, available api.Rates, minPower, maxPower float64) time.Duration {
+	res := planner.Duration(plan)
+
+	for _, slot := range plan {
+		for _, r := range available {
+			overlap := min(slot.End.UnixNano(), r.End.UnixNano()) - max(slot.Start.UnixNano(), r.Start.UnixNano())
+			if overlap <= 0 || r.Value >= maxPower {
+				continue
+			}
+
+			var share float64
+			if r.Value >= minPower {
+				share = r.Value / maxPower
+			}
+
+			res -= time.Duration(float64(overlap) * (1 - share))
+		}
+	}
+
+	return res
 }
 
 // surplusDuration returns the part of the required duration that forecast surplus covers.

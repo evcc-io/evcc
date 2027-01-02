@@ -7,11 +7,14 @@ import (
 	"math"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/cenkalti/backoff/v4"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/keys"
+	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/hems/hems"
+	"github.com/evcc-io/evcc/tariff"
 	"github.com/evcc-io/evcc/util/config"
 	"github.com/evcc-io/evcc/util/modbus"
 	"github.com/samber/lo"
@@ -303,4 +306,93 @@ func (site *Site) curtailPV(percent *int) error {
 	}
 
 	return errs
+}
+
+// LoadManagementPower returns the power (W) the circuits leave for the loadpoint's plan until the given time,
+// after the typical home consumption and the plans of loadpoints that rank before it
+func (site *Site) LoadManagementPower(lp loadpoint.API, until time.Time) api.Rates {
+	// limited circuits of the loadpoint with the plans charging below them
+	type limit struct {
+		circuit api.Circuit
+		power   float64
+		plans   []api.Rates
+		powers  []float64
+	}
+
+	var limits []limit
+	for c := lp.GetCircuit(); c != nil; c = c.GetParent() {
+		if p := circuitMaxImport(c); p > 0 {
+			limits = append(limits, limit{circuit: c, power: p})
+		}
+	}
+	if len(limits) == 0 {
+		return nil
+	}
+
+	lps := site.Loadpoints()
+	self := slices.Index(lps, lp)
+
+	for i, other := range lps {
+		if other == nil || i == self || other.GetMode() == api.ModeOff {
+			continue
+		}
+		if s := other.GetStatus(); s != api.StatusB && s != api.StatusC {
+			continue
+		}
+
+		// higher priority first, then the earlier plan
+		ts := other.EffectivePlanTime()
+		if ts.IsZero() || cmp.Or(cmp.Compare(lp.EffectivePriority(), other.EffectivePriority()), ts.Compare(until), cmp.Compare(i, self)) >= 0 {
+			continue
+		}
+
+		goal, _ := other.GetPlanGoal()
+		strategy := other.EffectivePlanStrategy()
+		plan := other.GetPlan(ts, other.GetPlanRequiredDuration(goal, other.PlanMaxPower()), strategy.Precondition, strategy.Continuous)
+		if len(plan) == 0 {
+			continue
+		}
+
+		for c := other.GetCircuit(); c != nil; c = c.GetParent() {
+			if _, idx, ok := lo.FindIndexOf(limits, func(l limit) bool { return l.circuit == c }); ok {
+				limits[idx].plans = append(limits[idx].plans, plan)
+				limits[idx].powers = append(limits[idx].powers, other.PlanMaxPower())
+			}
+		}
+	}
+
+	// the home is only seen by the metered site circuit
+	var profile *[96]float64
+	if site.circuit != nil && site.circuit.HasMeter() {
+		profile, _ = site.homeProfileCached()
+	}
+
+	var res api.Rates
+	for start := time.Now().Truncate(tariff.SlotDuration); start.Before(until); start = start.Add(tariff.SlotDuration) {
+		end := start.Add(tariff.SlotDuration)
+		available := math.Inf(1)
+
+		for _, l := range limits {
+			power := l.power
+
+			if profile != nil && l.circuit == site.circuit {
+				local := start.Local()
+				power -= profile[(local.Hour()*60+local.Minute())/15] * 1e3 * slotsPerHour
+			}
+
+			for i, plan := range l.plans {
+				for _, r := range plan {
+					if overlap := min(end.UnixNano(), r.End.UnixNano()) - max(start.UnixNano(), r.Start.UnixNano()); overlap > 0 {
+						power -= l.powers[i] * float64(overlap) / float64(tariff.SlotDuration)
+					}
+				}
+			}
+
+			available = min(available, power)
+		}
+
+		res = append(res, api.Rate{Start: start, End: end, Value: available})
+	}
+
+	return res
 }
