@@ -113,7 +113,10 @@ export default defineComponent({
 				if (content.offsetHeight <= minContentHeight) return;
 				// measure natural height without cached min-height
 				el.style.minHeight = "";
-				settings.cardHeights[id] = Math.round(el.getBoundingClientRect().height);
+				const currentId = this.id;
+				if (currentId) {
+					settings.cardHeights[currentId] = Math.round(el.getBoundingClientRect().height);
+				}
 				this.tagsMinHeight = null;
 				this.resizeObserver?.disconnect();
 				this.resizeObserver = null;
