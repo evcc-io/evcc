@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 
 	"filippo.io/age"
 	"github.com/evcc-io/evcc/api"
+	"github.com/evcc-io/evcc/backup"
 	"github.com/evcc-io/evcc/core"
 	"github.com/evcc-io/evcc/core/keys"
 	"github.com/evcc-io/evcc/core/loadpoint"
@@ -578,7 +580,7 @@ func getBackup() http.HandlerFunc {
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filename+`"`)
 
 		if password != "" {
-			err = encryptBackup(w, f, password)
+			err = backup.Encrypt(w, f, password)
 		} else {
 			_, err = io.Copy(w, f)
 		}
@@ -592,36 +594,11 @@ func getBackup() http.HandlerFunc {
 const (
 	backupPasswordHeader = "X-Backup-Password"
 	backupMagic          = "age-encryption.org/v1\n"
-	// scrypt cost 2^16 allocates 64 MiB, the next step is too tight for 512 MB devices
-	backupWorkFactor = 16
 	// accepts files written by the age cli
 	backupMaxWorkFactor = 18
 )
 
 var errBackupPassword = errors.New("backup password missing or invalid")
-
-// encryptBackup copies src to w as password protected age file
-func encryptBackup(w io.Writer, src io.Reader, password string) error {
-	recipient, err := age.NewScryptRecipient(password)
-	if err != nil {
-		return err
-	}
-	recipient.SetWorkFactor(backupWorkFactor)
-
-	enc, err := age.Encrypt(w, recipient)
-	// key derivation memory is not needed anymore, small devices can't wait for the gc
-	debug.FreeOSMemory()
-	if err != nil {
-		return err
-	}
-
-	if _, err := io.Copy(enc, src); err != nil {
-		return err
-	}
-
-	// writes the final chunk, without it restore rejects the file as truncated
-	return enc.Close()
-}
 
 // decryptBackup returns the plain content of r, which is either an age file or a plain database
 func decryptBackup(r io.Reader, password string) (io.Reader, error) {
@@ -693,7 +670,7 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 						http.Error(w, "Backup password missing or invalid", http.StatusUnprocessableEntity)
 						return
 					}
-					http.Error(w, "Invalid backup file", http.StatusBadRequest)
+					backupError(w, http.StatusBadRequest, backup.ErrInvalidBackup)
 					return
 				}
 
@@ -724,6 +701,18 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 			return
 		}
 
+		// unpack compressed backups, reject anything that is not a database
+		dbName, err := decodeBackup(tmpName)
+		if err != nil {
+			status := http.StatusInternalServerError
+			if errors.Is(err, backup.ErrInvalidBackup) {
+				status = http.StatusBadRequest
+			}
+			backupError(w, status, err)
+			return
+		}
+		defer os.RemoveAll(filepath.Dir(dbName))
+
 		settings.Persist()
 
 		// create local backup before overwriting
@@ -732,7 +721,7 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 			return
 		}
 
-		if err := db.Restore(r.Context(), tmpName); err != nil {
+		if err := db.Restore(r.Context(), dbName); err != nil {
 			http.Error(w, "Restore failed", http.StatusInternalServerError)
 			return
 		}
@@ -749,6 +738,29 @@ func restoreDatabase(shutdown func()) http.HandlerFunc {
 		_ = http.NewResponseController(w).Flush()
 		shutdown()
 	}
+}
+
+// decodeBackup unpacks the plain or compressed backup file into a new temp directory
+// and returns the path of the database
+func decodeBackup(name string) (string, error) {
+	src, err := os.Open(name)
+	if err != nil {
+		return "", err
+	}
+	defer src.Close()
+
+	dir, err := os.MkdirTemp("", "evcc-restore-*")
+	if err != nil {
+		return "", err
+	}
+
+	dbName := filepath.Join(dir, "evcc.db")
+	if err := backup.Decode(src, dbName); err != nil {
+		os.RemoveAll(dir)
+		return "", err
+	}
+
+	return dbName, nil
 }
 
 func resetDatabase(shutdown func()) http.HandlerFunc {
