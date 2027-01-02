@@ -325,21 +325,24 @@ func staticInstance[T any](typ string, cc config.Named, newFromConf newFromConfF
 	if e := h.Add(dev); e != nil && err == nil {
 		err = &DeviceError{cc.Name, e}
 	} else if e == nil && err != nil {
-		config.RetryDevice(shutdown.Context(), h, dev, retryInstance(util.NewLogger(cc.Name), newFromConf))
+		config.RetryDevice(shutdown.Context(), h, dev, retryInstance(util.NewLogger(cc.Name), newFromConf, false))
 	}
 
 	return err
 }
 
-// retryInstance creates the instance of a device that failed at startup
-func retryInstance[T any](log *util.Logger, newFromConf newFromConfFunc[T]) func(config.Named) (T, error) {
+// retryInstance creates the instance of a device that failed at startup, custom applies to configurable devices
+func retryInstance[T any](log *util.Logger, newFromConf newFromConfFunc[T], custom bool) func(config.Named) (T, error) {
 	return func(cc config.Named) (T, error) {
 		var zero T
 
-		typ, other, err := config.CustomDevice(cc.Type, cc.Other)
-		if err != nil {
-			log.WARN.Printf("creating %s failed: %v", cc.Name, err)
-			return zero, err
+		typ, other := cc.Type, cc.Other
+		if custom {
+			var err error
+			if typ, other, err = config.CustomDevice(cc.Type, cc.Other); err != nil {
+				log.WARN.Printf("creating %s failed: %v", cc.Name, err)
+				return zero, err
+			}
 		}
 
 		ctx, cancel := context.WithCancel(util.WithLogger(shutdown.Context(), log))
@@ -401,7 +404,7 @@ func configurableInstance[T any](typ string, conf *config.Config, newFromConf ne
 	if e := h.Add(dev); e != nil && err == nil {
 		err = &DeviceError{cc.Name, e}
 	} else if e == nil && err != nil {
-		config.RetryDevice(shutdown.Context(), h, dev, retryInstance(loggerForConfig(conf), newFromConf))
+		config.RetryDevice(shutdown.Context(), h, dev, retryInstance(loggerForConfig(conf), newFromConf, true))
 	}
 
 	return err
