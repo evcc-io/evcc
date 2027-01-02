@@ -49,7 +49,7 @@
       "perKWh": "per kWh",
       "power": "Power",
       "price": "⌀ Price",
-      "pvShare": "Solar",
+      "pvShare": "solar",
       "soc": "Charge"
     },
     "combined": "Combined",
