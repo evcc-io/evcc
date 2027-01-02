@@ -7,6 +7,7 @@ import (
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/hems/hems"
+	"github.com/evcc-io/evcc/util/templates"
 )
 
 var bus = evbus.New()
@@ -32,16 +33,16 @@ func Reset() {
 	// drop subscribers of the previous handlers
 	bus = evbus.New()
 
-	instance.meters = &handler[api.Meter]{topic: "meter"}
-	instance.chargers = &handler[api.Charger]{topic: "charger"}
-	instance.vehicles = &handler[api.Vehicle]{topic: "vehicle"}
-	instance.circuits = &handler[api.Circuit]{topic: "circuit"}
-	instance.curtailers = &handler[api.Curtailer]{topic: "curtailer"}
-	instance.tempsensors = &handler[api.Battery]{topic: "tempsensor"}
-	instance.hems = &handler[hems.API]{topic: "hems"}
-	instance.messengers = &handler[api.Messenger]{topic: "messenger"}
-	instance.loadpoints = &handler[loadpoint.API]{topic: "loadpoint"}
-	instance.tariffs = &handler[api.Tariff]{topic: "tariff"}
+	instance.meters = &handler[api.Meter]{topic: templates.Meter.String()}
+	instance.chargers = &handler[api.Charger]{topic: templates.Charger.String()}
+	instance.vehicles = &handler[api.Vehicle]{topic: templates.Vehicle.String()}
+	instance.circuits = &handler[api.Circuit]{topic: templates.Circuit.String()}
+	instance.curtailers = &handler[api.Curtailer]{topic: templates.Curtailer.String()}
+	instance.tempsensors = &handler[api.Battery]{topic: templates.TempSensor.String()}
+	instance.hems = &handler[hems.API]{topic: templates.Hems.String()}
+	instance.messengers = &handler[api.Messenger]{topic: templates.Messenger.String()}
+	instance.loadpoints = &handler[loadpoint.API]{topic: templates.Loadpoint.String()}
+	instance.tariffs = &handler[api.Tariff]{topic: templates.Tariff.String()}
 }
 
 type Handler[T any] interface {

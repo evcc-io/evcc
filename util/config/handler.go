@@ -54,13 +54,6 @@ func (cp *handler[T]) Add(dev Device[T]) error {
 	cp.devices = append(cp.devices, dev)
 	cp.mu.Unlock()
 
-	// publish the device with the instance it had before its update
-	if d, ok := dev.(interface{ onReplace(func(old T)) }); ok {
-		d.onReplace(func(old T) {
-			bus.Publish(cp.topic, OpUpdate, NewStaticDevice(dev.Config(), old))
-		})
-	}
-
 	bus.Publish(cp.topic, OpAdd, dev)
 
 	return nil

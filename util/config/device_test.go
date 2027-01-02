@@ -38,8 +38,9 @@ func TestReplacePublishesUpdate(t *testing.T) {
 	conf, err := AddConfig(templates.Meter, map[string]any{"foo": "bar"})
 	require.NoError(t, err)
 
-	h := &handler[any]{topic: t.Name()}
+	h := &handler[any]{topic: templates.Meter.String()}
 	dev := NewConfigurableDevice[any](&conf, 1, nil)
+	require.NoError(t, h.Add(dev))
 
 	var replaced []any
 	h.Subscribe(func(op Operation, d Device[any]) {
@@ -50,9 +51,5 @@ func TestReplacePublishesUpdate(t *testing.T) {
 	})
 
 	require.NoError(t, dev.Replace(map[string]any{"foo": "baz"}, 2, nil))
-	assert.Empty(t, replaced, "unregistered device published")
-
-	require.NoError(t, h.Add(dev))
-	require.NoError(t, dev.Replace(map[string]any{"foo": "baz"}, 3, nil))
-	assert.Equal(t, []any{2, 3}, replaced)
+	assert.Equal(t, []any{1, 2}, replaced)
 }
