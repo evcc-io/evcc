@@ -149,6 +149,11 @@ type Loadpoint struct {
 	vehicleDetect       time.Time        // Vehicle connected timestamp
 	chargerSwitched     time.Time        // Charger enabled/disabled timestamp
 	phasesSwitched      time.Time        // Phase switch timestamp
+	circuitGranted      time.Time        // Circuit raised the offer timestamp
+	circuitGrantedMax   float64          // Highest current the circuit granted since the loadpoint paused
+	circuitDeclined     bool             // Vehicle left its offer unused, asks the circuit for no more than circuitDrawn
+	circuitDrawn        float64          // Current the vehicle drew when it left its offer unused
+	circuitRanked       int              // Circuit rank of the min current, a change lifts circuitDeclined
 	vehicleDetectTicker *clock.Ticker
 	vehicleIdentifier   string
 
@@ -1088,30 +1093,24 @@ func (lp *Loadpoint) setLimit(current float64) error {
 
 	// apply circuit limits
 	if lp.circuit != nil {
-		currentLimit := lp.circuit.ValidateCurrent(lp.actualMaxChargeCurrent(), current)
+		actualCurrent := lp.actualMaxChargeCurrent()
 
-		activePhases := lp.ActivePhases()
-		requestedPower := grid.CurrentToPower(current, activePhases)
-		powerLimit := lp.circuit.ValidatePower(lp.chargePower, requestedPower)
+		// the loadpoint's own demand must not cap it, a higher rank it held before would
+		lp.circuit.SetDemand(lp, api.CircuitDemand{})
 
-		// avoid float round trip through power if the circuit does not cap
-		limited := currentLimit
-		if powerLimit < requestedPower {
-			limited = min(limited, grid.PowerToCurrent(powerLimit, activePhases))
-		}
-		limited = lp.roundedCurrent(limited)
-		if minCurrent := lp.effectiveMinCurrent(); limited < minCurrent && current >= minCurrent {
-			// a charging loadpoint measures below its nominal request, so on a full circuit the gap
-			// alone would cap it below min current; keep min current unless the circuit is actually over limit
-			minPower := grid.CurrentToPower(minCurrent, activePhases)
-			if lp.charging() && lp.offeredCurrent >= minCurrent &&
-				lp.circuit.ValidateCurrent(minCurrent, minCurrent) >= minCurrent &&
-				lp.circuit.ValidatePower(minPower, minPower) >= minPower {
-				limited = lp.roundedCurrent(minCurrent)
-			} else {
-				lp.log.DEBUG.Printf("circuit limit %.3gA below min current %.3gA", limited, minCurrent)
+		rank := lp.circuitRank(current)
+		limited := lp.circuitLimit(rank, current, actualCurrent)
+
+		// always charge guarantees min current only, request it at its own rank if the surplus was denied
+		if minCurrent := lp.effectiveMinCurrent(); limited < minCurrent && current > minCurrent {
+			if minRank := lp.circuitRank(minCurrent); minRank > rank {
+				rank, current = minRank, lp.roundedCurrent(minCurrent)
+				limited = lp.circuitLimit(rank, current, actualCurrent)
 			}
 		}
+
+		lp.setCircuitDemand(rank, current, limited, actualCurrent)
+
 		current = limited
 	}
 
@@ -1584,7 +1583,7 @@ func (lp *Loadpoint) circuitAllowsPhases(phases int, minCurrent float64) bool {
 	}
 
 	minPower := grid.CurrentToPower(minCurrent, phases)
-	powerLimit := lp.circuit.ValidatePower(lp.chargePower, minPower)
+	powerLimit := lp.circuit.ValidatePower(lp.circuitRank(minCurrent), lp.chargePower, minPower)
 	if powerLimit < minPower {
 		lp.log.DEBUG.Printf("available circuit power %.0fW < %.0fW min %dp power", powerLimit, minPower, phases)
 		return false
@@ -1775,7 +1774,7 @@ func (lp *Loadpoint) pvScalePhases(sitePower, batteryPower, minCurrent, maxCurre
 
 	// load management may cap the 1p current far below the theoretical maximum
 	if lp.circuit != nil {
-		maxCurrent = lp.circuit.ValidateCurrent(lp.actualMaxChargeCurrent(), maxCurrent)
+		maxCurrent = lp.circuit.ValidateCurrent(lp.circuitRank(maxCurrent), lp.actualMaxChargeCurrent(), maxCurrent)
 	}
 
 	maxPhases := lp.MaxActivePhases()
@@ -2186,7 +2185,7 @@ func (lp *Loadpoint) pvEnablePhases(sitePower, batteryPower, minCurrent, maxCurr
 
 	// load management may cap the 1p current far below the theoretical maximum
 	if lp.circuit != nil {
-		maxCurrent = lp.circuit.ValidateCurrent(lp.actualMaxChargeCurrent(), maxCurrent)
+		maxCurrent = lp.circuit.ValidateCurrent(lp.circuitRank(maxCurrent), lp.actualMaxChargeCurrent(), maxCurrent)
 	}
 
 	availablePower := lp.chargePower - sitePower
@@ -2691,6 +2690,11 @@ func (lp *Loadpoint) Update(sitePower *float64, batteryPower float64, consumptio
 				lp.setBatteryBoost(boostHold)
 			}
 		}
+	}
+
+	// an update that sets no limit, like a charger error, must not leave lower ranked loads shed for a stale demand
+	if lp.circuit != nil {
+		lp.circuit.SetDemand(lp, api.CircuitDemand{})
 	}
 
 	// smart cost

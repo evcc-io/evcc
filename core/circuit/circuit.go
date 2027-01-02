@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"sync"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/evcc-io/evcc/plugin"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/config"
+	"github.com/evcc-io/evcc/util/grid"
 	"github.com/evcc-io/evcc/util/modbus"
 )
 
@@ -43,6 +45,19 @@ type Circuit struct {
 
 	currentUpdated time.Time
 	powerUpdated   time.Time
+
+	demand map[api.CircuitMeasurements]demand // headroom reserved for loads against lower ranked loads
+}
+
+// demand is what a load asks the circuit for
+type demand struct {
+	api.CircuitDemand
+	power float64 // reserved until drawn: the request where this circuit caps it, the grant otherwise
+}
+
+// amount is a power and the current it takes
+type amount struct {
+	power, current float64
 }
 
 func init() {
@@ -398,40 +413,117 @@ func (c *Circuit) GetMaxPhaseCurrent() float64 {
 	return c.current
 }
 
-// ValidatePower validates power request
-func (c *Circuit) ValidatePower(old, new float64) float64 {
-	if maxPower := c.validateMaxPower(); maxPower != 0 {
-		delta := max(0, new-old)
-		potential := maxPower - c.power
+// SetDemand registers what a load asks for. Lower ranked loads see the power it does not
+// draw yet as reserved and shed it on their next update.
+func (c *Circuit) SetDemand(load api.CircuitMeasurements, d api.CircuitDemand) {
+	power := d.Grant
+	if d.Phases != 0 && d.Request > d.Grant {
+		free, shed := c.reach(load, d.Rank, d.Phases)
 
-		if delta > potential {
-			capped := min(new, max(0, old+potential))
-			c.log.DEBUG.Printf("validate power: %.0fW + (%.0fW -> %.0fW) > %.0fW capped at %.0fW", c.power, old, new, maxPower, capped)
-			new = capped
-		} else {
-			c.log.TRACE.Printf("validate power: %.0fW + (%.0fW -> %.0fW) <= %.0fW ok", c.power, old, new, maxPower)
+		// lower ranked loads shed no more than gets through this circuit, and nothing if that is of no use
+		d.Request = min(d.Request, shed)
+		if d.Request < d.Min {
+			d.Request = 0
+		}
+
+		// a request is reserved only where this circuit caps it, a circuit with enough
+		// headroom must not make its other loads shed for a limit elsewhere
+		if d.Request > max(free, d.Grant) {
+			power = d.Request
 		}
 	}
 
-	if c.parent == nil {
-		return new
+	c.mu.Lock()
+	if d.Phases != 0 {
+		if c.demand == nil {
+			c.demand = make(map[api.CircuitMeasurements]demand)
+		}
+		c.demand[load] = demand{CircuitDemand: d, power: power}
+	} else {
+		delete(c.demand, load)
 	}
+	c.mu.Unlock()
 
-	return c.parent.ValidatePower(old, new)
+	if c.parent != nil {
+		c.parent.SetDemand(load, d)
+	}
 }
 
-// ValidateCurrent validates current request
-func (c *Circuit) ValidateCurrent(old, new float64) float64 {
+// drawn returns the power and current the circuit counts for a load
+func (c *Circuit) drawn(load api.CircuitMeasurements, phases int) amount {
+	power := max(0, load.GetChargePower())
+	if c.meter == nil {
+		// without meter the circuit sums the currents the loads report
+		return amount{power, load.GetMaxPhaseCurrent()}
+	}
+	return amount{power, grid.PowerToCurrent(power, phases)}
+}
+
+// usage returns what loads ranked above rank demand and do not draw yet, and what loads ranked below draw
+func (c *Circuit) usage(rank int, skip api.CircuitMeasurements) (amount, amount) {
+	c.mu.RLock()
+	demand := maps.Clone(c.demand)
+	c.mu.RUnlock()
+
+	// read outside the lock, the load locks itself
+	var reserved, sheddable amount
+	for load, d := range demand {
+		if load == skip {
+			continue
+		}
+
+		drawn := c.drawn(load, d.Phases)
+		switch {
+		case d.Rank > rank:
+			reserved.power += max(0, d.power-drawn.power)
+			reserved.current += max(0, grid.PowerToCurrent(d.power, d.Phases)-drawn.current)
+		case d.Rank < rank:
+			sheddable.power += max(0, drawn.power-d.Keep)
+			sheddable.current += max(0, drawn.current-grid.PowerToCurrent(d.Keep, d.Phases))
+		}
+	}
+
+	return reserved, sheddable
+}
+
+// reach returns the power a load at rank can draw through this circuit, now and once lower ranked loads shed
+func (c *Circuit) reach(load api.CircuitMeasurements, rank, phases int) (float64, float64) {
+	reserved, sheddable := c.usage(rank, load)
+	drawn := c.drawn(load, phases)
+
+	free, shed := math.Inf(1), math.Inf(1)
+	if maxPower := c.validateMaxPower(); maxPower != 0 {
+		free = drawn.power + maxPower - c.power - reserved.power
+		shed = free + sheddable.power
+	}
 	if maxCurrent := c.GetMaxCurrent(); maxCurrent != 0 {
+		current := drawn.current + maxCurrent - c.current - reserved.current
+		free = min(free, grid.CurrentToPower(current, phases))
+		shed = min(shed, grid.CurrentToPower(current+sheddable.current, phases))
+	}
+
+	return free, shed
+}
+
+// Reserved returns the power and current that loads ranked above rank demand and do not draw yet
+func (c *Circuit) Reserved(rank int) (float64, float64) {
+	reserved, _ := c.usage(rank, nil)
+	return reserved.power, reserved.current
+}
+
+// ValidatePower validates power request of a load at rank
+func (c *Circuit) ValidatePower(rank int, old, new float64) float64 {
+	if maxPower := c.validateMaxPower(); maxPower != 0 {
+		reserved, _ := c.Reserved(rank)
 		delta := max(0, new-old)
-		potential := maxCurrent - c.current
+		potential := maxPower - c.power - reserved
 
 		if delta > potential {
 			capped := min(new, max(0, old+potential))
-			c.log.DEBUG.Printf("validate current: %.3gA + (%.3gA -> %.3gA) > %.3gA capped at %.3gA", c.current, old, new, maxCurrent, capped)
+			c.log.DEBUG.Printf("validate power: %.0fW + %.0fW reserved + (%.0fW -> %.0fW) > %.0fW capped at %.0fW", c.power, reserved, old, new, maxPower, capped)
 			new = capped
 		} else {
-			c.log.TRACE.Printf("validate current: %.3gA + (%.3gA -> %.3gA) <= %.3gA ok", c.current, old, new, maxCurrent)
+			c.log.TRACE.Printf("validate power: %.0fW + %.0fW reserved + (%.0fW -> %.0fW) <= %.0fW ok", c.power, reserved, old, new, maxPower)
 		}
 	}
 
@@ -439,5 +531,28 @@ func (c *Circuit) ValidateCurrent(old, new float64) float64 {
 		return new
 	}
 
-	return c.parent.ValidateCurrent(old, new)
+	return c.parent.ValidatePower(rank, old, new)
+}
+
+// ValidateCurrent validates current request of a load at rank
+func (c *Circuit) ValidateCurrent(rank int, old, new float64) float64 {
+	if maxCurrent := c.GetMaxCurrent(); maxCurrent != 0 {
+		_, reserved := c.Reserved(rank)
+		delta := max(0, new-old)
+		potential := maxCurrent - c.current - reserved
+
+		if delta > potential {
+			capped := min(new, max(0, old+potential))
+			c.log.DEBUG.Printf("validate current: %.3gA + %.3gA reserved + (%.3gA -> %.3gA) > %.3gA capped at %.3gA", c.current, reserved, old, new, maxCurrent, capped)
+			new = capped
+		} else {
+			c.log.TRACE.Printf("validate current: %.3gA + %.3gA reserved + (%.3gA -> %.3gA) <= %.3gA ok", c.current, reserved, old, new, maxCurrent)
+		}
+	}
+
+	if c.parent == nil {
+		return new
+	}
+
+	return c.parent.ValidateCurrent(rank, old, new)
 }

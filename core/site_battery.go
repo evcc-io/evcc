@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"time"
 
@@ -261,14 +262,15 @@ func (site *Site) batteryChargeHeadroom(chargePower float64) bool {
 		}
 	}
 
-	if available := site.circuit.ValidatePower(0, chargePower); available < chargePower {
+	// the battery outranks the loadpoints, it ignores the headroom reserved for them
+	if available := site.circuit.ValidatePower(math.MaxInt, 0, chargePower); available < chargePower {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.0fW < %.0fW, don't start charging", available, chargePower)
 		return false
 	}
 
 	// assumes three-phase charging, battery phases are unknown
 	chargeCurrent := grid.PowerToCurrent(chargePower, 3)
-	if available := site.circuit.ValidateCurrent(0, chargeCurrent); available < chargeCurrent {
+	if available := site.circuit.ValidateCurrent(math.MaxInt, 0, chargeCurrent); available < chargeCurrent {
 		site.log.DEBUG.Printf("battery mode: circuit headroom %.3gA < %.3gA, don't start charging", available, chargeCurrent)
 		return false
 	}
