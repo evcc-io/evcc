@@ -7,8 +7,9 @@ import (
 
 // circuit ranks order loads competing for circuit headroom, a higher rank is served first
 const (
-	rankFlexible = 0    // smart charging without plan
-	rankFixed    = 2000 // now, plan, min soc or the min current of always charge
+	rankFlexible = 0    // smart charging without plan, sheds for the battery
+	rankBattery  = 1000 // battery grid charging
+	rankFixed    = 2000 // now, plan, min soc or the min current of always charge, served before the battery
 )
 
 // circuitRank returns the loadpoint's rank for circuit headroom when requesting current, the priority orders within a tier.

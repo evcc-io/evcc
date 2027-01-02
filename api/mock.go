@@ -1074,6 +1074,21 @@ func (mr *MockCircuitMockRecorder) RegisterChild(child any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RegisterChild", reflect.TypeOf((*MockCircuit)(nil).RegisterChild), child)
 }
 
+// Reserved mocks base method.
+func (m *MockCircuit) Reserved(rank int) (float64, float64) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Reserved", rank)
+	ret0, _ := ret[0].(float64)
+	ret1, _ := ret[1].(float64)
+	return ret0, ret1
+}
+
+// Reserved indicates an expected call of Reserved.
+func (mr *MockCircuitMockRecorder) Reserved(rank any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Reserved", reflect.TypeOf((*MockCircuit)(nil).Reserved), rank)
+}
+
 // SetDemand mocks base method.
 func (m *MockCircuit) SetDemand(load CircuitMeasurements, demand CircuitDemand) {
 	m.ctrl.T.Helper()
@@ -1144,6 +1159,21 @@ func (m *MockCircuit) SetTitle(arg0 string) {
 func (mr *MockCircuitMockRecorder) SetTitle(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SetTitle", reflect.TypeOf((*MockCircuit)(nil).SetTitle), arg0)
+}
+
+// Sheddable mocks base method.
+func (m *MockCircuit) Sheddable(rank int) (float64, float64) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Sheddable", rank)
+	ret0, _ := ret[0].(float64)
+	ret1, _ := ret[1].(float64)
+	return ret0, ret1
+}
+
+// Sheddable indicates an expected call of Sheddable.
+func (mr *MockCircuitMockRecorder) Sheddable(rank any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Sheddable", reflect.TypeOf((*MockCircuit)(nil).Sheddable), rank)
 }
 
 // Update mocks base method.

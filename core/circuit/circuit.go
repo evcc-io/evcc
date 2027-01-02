@@ -511,6 +511,12 @@ func (c *Circuit) Reserved(rank int) (float64, float64) {
 	return reserved.power, reserved.current
 }
 
+// Sheddable returns the power and current that loads ranked below rank draw and do not hold on to
+func (c *Circuit) Sheddable(rank int) (float64, float64) {
+	_, sheddable := c.usage(rank, nil)
+	return sheddable.power, sheddable.current
+}
+
 // ValidatePower validates power request of a load at rank
 func (c *Circuit) ValidatePower(rank int, old, new float64) float64 {
 	if maxPower := c.validateMaxPower(); maxPower != 0 {

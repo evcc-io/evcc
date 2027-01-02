@@ -314,6 +314,8 @@ type Circuit interface {
 	SetMaxCurrent(float64)
 	Update([]CircuitLoad) error
 	SetDemand(load CircuitMeasurements, demand CircuitDemand)
+	Reserved(rank int) (power, current float64)
+	Sheddable(rank int) (power, current float64)
 	ValidateCurrent(rank int, old, new float64) float64
 	ValidatePower(rank int, old, new float64) float64
 }
