@@ -35,13 +35,33 @@ func (site *Site) updateGridPeak() {
 		}
 	}
 
-	// the grid meter's month peak is what gets billed, it also covers times without evcc
+	// import of the running slot in Wh
+	var (
+		slotEnergy float64
+		elapsed    time.Duration
+		slotValid  bool
+	)
+	if c, ok := site.collectors[site.Meters.GridMeterRef]; ok {
+		slotEnergy, elapsed, slotValid = c.SlotEnergy()
+		slotEnergy *= 1e3
+	}
+
+	// the grid meter's values are what gets billed, they also cover times without evcc
 	if site.gridMeter != nil {
 		if m, ok := api.Cap[api.MeterPeakPower](site.gridMeter.Instance()); ok {
 			if v, err := m.PeakPower(); err != nil {
 				site.log.ERROR.Printf("grid peak: %v", err)
 			} else {
 				peak = v
+			}
+		}
+
+		if m, ok := api.Cap[api.MeterDemandPower](site.gridMeter.Instance()); ok {
+			if v, err := m.DemandPower(); err != nil {
+				site.log.ERROR.Printf("grid peak: %v", err)
+			} else {
+				now := time.Now()
+				slotEnergy, elapsed, slotValid = v*tariff.SlotDuration.Hours(), now.Sub(now.Truncate(tariff.SlotDuration)), true
 			}
 		}
 	}
@@ -59,14 +79,12 @@ func (site *Site) updateGridPeak() {
 	limit := target
 
 	// a slot that imported above target so far must stay below it for the rest to keep its average
-	if c, ok := site.collectors[site.Meters.GridMeterRef]; ok && target > 0 {
-		if energy, elapsed, ok := c.SlotEnergy(); ok {
-			// floor the time left, the loadpoints need it to follow
-			remaining := max(tariff.SlotDuration-elapsed, gridPeakLag)
-			budget := (target*tariff.SlotDuration.Hours() - energy*1e3) / remaining.Hours()
-			// 0 means unlimited, an exhausted budget must not lift the limit
-			limit = min(target, max(budget, 1))
-		}
+	if slotValid && target > 0 {
+		// floor the time left, the loadpoints need it to follow
+		remaining := max(tariff.SlotDuration-elapsed, gridPeakLag)
+		budget := (target*tariff.SlotDuration.Hours() - slotEnergy) / remaining.Hours()
+		// 0 means unlimited, an exhausted budget must not lift the limit
+		limit = min(target, max(budget, 1))
 	}
 
 	changed := site.gridPeakTarget != target

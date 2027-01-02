@@ -88,7 +88,11 @@ func TestGridPeakTarget(t *testing.T) {
 
 type peakMeter struct {
 	api.Meter
-	peak float64
+	peak, demand float64
+}
+
+func (m *peakMeter) DemandPower() (float64, error) {
+	return m.demand, nil
 }
 
 func (m *peakMeter) PeakPower() (float64, error) {
@@ -100,12 +104,20 @@ func TestGridPeakFromMeter(t *testing.T) {
 		_ = settings.Delete(keys.GridPeakBaseline)
 	})
 
+	meter := &peakMeter{peak: 5000}
 	site := &Site{
 		log:       util.NewLogger("foo"),
-		gridMeter: config.NewStaticDevice(config.Named{Name: "grid"}, api.Meter(&peakMeter{peak: 5000})),
+		gridMeter: config.NewStaticDevice(config.Named{Name: "grid"}, api.Meter(meter)),
 	}
 
 	require.NoError(t, site.SetGridPeakBaseline(4000))
 	site.updateGridPeak()
 	assert.Equal(t, 5000.0, site.GetGridPeakTarget())
+	assert.Equal(t, 5000.0, site.getGridPeakLimit(), "unused slot")
+
+	// the running slot has imported the target's energy already
+	meter.demand = 5000
+	site.updateGridPeak()
+	assert.Equal(t, 5000.0, site.GetGridPeakTarget())
+	assert.Equal(t, 1.0, site.getGridPeakLimit(), "exhausted slot")
 }

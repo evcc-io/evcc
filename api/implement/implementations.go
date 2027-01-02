@@ -311,6 +311,21 @@ func (i *iMeter) CurrentPower() (float64, error) {
 	return i.meter0()
 }
 
+func MeterDemandPower(meterDemandPower0 func() (float64, error)) api.MeterDemandPower {
+	if meterDemandPower0 == nil {
+		return nil
+	}
+	return &iMeterDemandPower{meterDemandPower0}
+}
+
+type iMeterDemandPower struct {
+	meterDemandPower0 func() (float64, error)
+}
+
+func (i *iMeterDemandPower) DemandPower() (float64, error) {
+	return i.meterDemandPower0()
+}
+
 func MeterEnergy(meterEnergy0 func() (float64, error)) api.MeterEnergy {
 	if meterEnergy0 == nil {
 		return nil

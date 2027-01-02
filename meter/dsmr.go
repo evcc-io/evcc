@@ -302,8 +302,16 @@ func (m *Dsmr) decorateEnergy() {
 	}
 }
 
-// decoratePeakPower registers MeterPeakPower when the meter reports the month's peak demand
+// decoratePeakPower registers MeterPeakPower and MeterDemandPower when the meter reports
+// the month's peak demand and the demand of the running interval
 func (m *Dsmr) decoratePeakPower() {
+	if m.hasObis(obis.PowerImportDemand) {
+		implement.Has(m, implement.MeterDemandPower(func() (float64, error) {
+			res, err := m.get(obis.PowerImportDemand)
+			return res * 1e3, err
+		}))
+	}
+
 	if m.hasObis(obis.PowerImportDemandMax) {
 		implement.Has(m, implement.MeterPeakPower(func() (float64, error) {
 			res, err := m.get(obis.PowerImportDemandMax)
