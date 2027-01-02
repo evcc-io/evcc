@@ -27,6 +27,8 @@ type Relay struct {
 
 	site        site.API
 	w1          func() (bool, error)
+	dim         *util.Value[bool] // last reading
+	failsafe    bool
 	passthrough func(bool) error
 	publishFunc func()
 
@@ -74,6 +76,8 @@ func NewRelay(ctx context.Context, site site.API, w1 func() (bool, error), passt
 		passthrough: passthrough,
 		maxPower:    maxPower,
 		w1:          w1,
+		dim:         util.NewValue[bool](2 * time.Minute), // as the missing heartbeat of the EEBus HEMS
+		limit:       &maxPower,                            // applies until the relay is read
 		interval:    interval,
 	}
 
@@ -84,9 +88,10 @@ func NewRelay(ctx context.Context, site site.API, w1 func() (bool, error), passt
 		return nil, fmt.Errorf("invalid power limit: %.0fW", maxPower)
 	}
 
-	// read the relay once synchronously so the limit is valid as soon as NewRelay returns
-	if err := c.run(); err != nil {
-		return nil, err
+	// read the relay once so the limit is valid as soon as NewRelay returns,
+	// an unreadable one doesn't fail the start
+	if err := c.Wait(ctx); err != nil {
+		c.log.ERROR.Println(err)
 	}
 
 	return c, nil
@@ -96,6 +101,15 @@ func (c *Relay) SetUpdated(f func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.publishFunc = f
+}
+
+// Wait reads the relay once, on start and to report it to the device test.
+func (c *Relay) Wait(context.Context) error {
+	if err := c.read(); err != nil {
+		return err
+	}
+
+	return c.apply()
 }
 
 // Run starts the relay control loop. NewRelay already ran the first pass.
@@ -112,13 +126,34 @@ func (c *Relay) Run() {
 }
 
 func (c *Relay) run() error {
+	return errors.Join(c.read(), c.apply())
+}
+
+// read updates the last reading.
+func (c *Relay) read() error {
 	active, err := c.w1()
-	if err != nil {
-		return err
+	if err == nil {
+		c.dim.Set(active)
+	}
+
+	return err
+}
+
+// apply applies the last reading, or the limit as failsafe once it has expired.
+func (c *Relay) apply() error {
+	active, err := c.dim.Get()
+
+	if expired := err != nil; expired != c.failsafe {
+		c.failsafe = expired
+		if expired {
+			c.log.WARN.Println("limit not readable- entering failsafe mode")
+		} else {
+			c.log.DEBUG.Println("limit readable- leaving failsafe mode")
+		}
 	}
 
 	var limit float64
-	if active {
+	if active || c.failsafe {
 		limit = c.maxPower
 	}
 
@@ -126,7 +161,7 @@ func (c *Relay) run() error {
 		return err
 	}
 
-	if err := smartgrid.UpdateSession(&c.smartgridID, smartgrid.Dim, c.site.GetGridPower(), limit, active); err != nil {
+	if err := smartgrid.UpdateSession(&c.smartgridID, smartgrid.Dim, c.site.GetGridPower(), limit, limit > 0); err != nil {
 		return fmt.Errorf("smartgrid session: %v", err)
 	}
 

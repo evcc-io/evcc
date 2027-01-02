@@ -38,8 +38,8 @@ type Custom struct {
 	smartgridConsumptionID uint
 	smartgridProductionID  uint
 
-	consumptionLimit  *float64
-	productionPercent int // allowed feed-in percent (0..100), 100 = uncurtailed
+	consumptionLimit  *float64 // 0 = unlimited, nil if not configured or not read yet
+	productionPercent *int     // allowed feed-in percent (0..100), 100 = uncurtailed
 }
 
 // NewFromConfig creates a custom HEMS from generic config.
@@ -87,13 +87,13 @@ func NewCustom(ctx context.Context, site site.API, maxConsumptionPower func() (f
 		maxConsumptionPower:  maxConsumptionPower,
 		curtailedPercent:     curtailedPercent,
 		productionNominalMax: productionNominalMax,
-		productionPercent:    100,
 		interval:             interval,
 	}
 
-	// read the plugins once synchronously so limits are valid as soon as NewCustom returns
-	if err := c.run(); err != nil {
-		return nil, err
+	// read the plugins once so limits are valid as soon as NewCustom returns,
+	// unreadable ones don't fail the start
+	if err := c.Wait(ctx); err != nil {
+		c.log.ERROR.Println(err)
 	}
 
 	return c, nil
@@ -103,6 +103,16 @@ func (c *Custom) SetUpdated(f func()) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.publishFunc = f
+}
+
+// Wait reads the plugins once, on start and to report them to the device test.
+// The first error ends the pass since a first read may block until its timeout.
+func (c *Custom) Wait(context.Context) error {
+	if err := c.runDim(); err != nil {
+		return err
+	}
+
+	return c.runCurtail()
 }
 
 // Run starts the control loop. NewCustom already ran the first pass.
@@ -183,10 +193,7 @@ func (c *Custom) setConsumptionLimit(limit float64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.consumptionLimit = nil
-	if limit > 0 {
-		c.consumptionLimit = &limit
-	}
+	c.consumptionLimit = &limit
 }
 
 // setProductionLimit applies the curtailment limit.
@@ -194,51 +201,37 @@ func (c *Custom) setProductionLimit(percent int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	c.productionPercent = percent
+	c.productionPercent = &percent
 }
 
 var _ api.HEMS = (*Custom)(nil)
 
 // CurtailedPercent implements api.HEMS, returning the allowed production percent.
 func (c *Custom) CurtailedPercent() *int {
-	if c.curtailedPercent == nil {
-		return nil
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	return new(c.productionPercent)
+	return c.productionPercent
 }
 
 // MaxConsumptionPower implements api.HEMS, returning the active wattage cap.
 func (c *Custom) MaxConsumptionPower() *float64 {
-	if c.maxConsumptionPower == nil {
-		return nil
-	}
-
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	if c.consumptionLimit == nil {
-		return new(0.0)
-	}
-
-	return new(*c.consumptionLimit)
+	return c.consumptionLimit
 }
 
 // MaxProductionPower implements api.HEMS.
 func (c *Custom) MaxProductionPower() *float64 {
-	if c.curtailedPercent == nil {
+	percent := c.CurtailedPercent()
+	if percent == nil {
 		return nil
 	}
 
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	if c.productionPercent >= 100 {
+	if *percent >= 100 {
 		return new(0.0)
 	}
 
-	return new(float64(c.productionPercent) / 100 * c.productionNominalMax)
+	return new(float64(*percent) / 100 * c.productionNominalMax)
 }
