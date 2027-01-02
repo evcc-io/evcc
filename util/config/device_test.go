@@ -31,3 +31,25 @@ func TestConfigurableDeviceStop(t *testing.T) {
 	require.NoError(t, dev.Delete())
 	require.Error(t, ctx2.Err(), "deleted instance not stopped")
 }
+
+func TestReplacePublishesUpdate(t *testing.T) {
+	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
+
+	conf, err := AddConfig(templates.Meter, map[string]any{"foo": "bar"})
+	require.NoError(t, err)
+
+	h := &handler[any]{topic: templates.Meter.String()}
+	dev := NewConfigurableDevice[any](&conf, 1, nil)
+	require.NoError(t, h.Add(dev))
+
+	var replaced []any
+	h.Subscribe(func(op Operation, d Device[any]) {
+		if op == OpUpdate {
+			// the current instance is readable while notified
+			replaced = append(replaced, d.Instance(), dev.Instance())
+		}
+	})
+
+	require.NoError(t, dev.Replace(map[string]any{"foo": "baz"}, 2, nil))
+	assert.Equal(t, []any{1, 2}, replaced)
+}

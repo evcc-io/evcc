@@ -96,13 +96,20 @@ func (d *configurableDevice[T]) Update(config map[string]any, instance T, opt ..
 // Replace updates the config and swaps the instance, stopping the previous one
 func (d *configurableDevice[T]) Replace(config map[string]any, instance T, cancel context.CancelFunc, opt ...func(*Config)) error {
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	if err := d.config.Update(config, opt...); err != nil {
+		d.mu.Unlock()
 		return err
 	}
 	d.stop()
+	old := d.instance
 	d.instance = instance
 	d.cancel = cancel
+	named := d.config.Named()
+	topic := d.config.Class.String()
+	d.mu.Unlock()
+
+	// publish unlocked with the replaced instance, subscribers read the device
+	bus.Publish(topic, OpUpdate, NewStaticDevice(named, old))
 	return nil
 }
 
