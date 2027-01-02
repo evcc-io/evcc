@@ -3,6 +3,8 @@ package cmd
 import (
 	"encoding/json"
 	"errors"
+
+	"github.com/samber/lo"
 )
 
 type Class int
@@ -93,25 +95,23 @@ func (e ClassError) MarshalJSON() ([]byte, error) {
 
 // fatalErrors flattens joined errors into one entry per failed device
 func fatalErrors(err error) []error {
-	var res []error
-
-	if uw, ok := err.(interface{ Unwrap() []error }); ok {
-		for _, e := range uw.Unwrap() {
-			res = append(res, fatalErrors(e)...)
-		}
-		return res
+	inner := err
+	ce, isClass := err.(*ClassError)
+	if isClass {
+		inner = ce.err
 	}
 
-	if ce, ok := err.(*ClassError); ok {
-		if uw, ok := ce.err.(interface{ Unwrap() []error }); ok {
-			for _, e := range uw.Unwrap() {
-				res = append(res, fatalErrors(&ClassError{ce.Class, e})...)
-			}
-			return res
-		}
+	uw, ok := inner.(interface{ Unwrap() []error })
+	if !ok {
+		return []error{wrapFatalError(err)}
 	}
 
-	return []error{wrapFatalError(err)}
+	return lo.FlatMap(uw.Unwrap(), func(e error, _ int) []error {
+		if isClass {
+			e = &ClassError{ce.Class, e}
+		}
+		return fatalErrors(e)
+	})
 }
 
 func wrapErrorWithClass(class Class, err error) error {
