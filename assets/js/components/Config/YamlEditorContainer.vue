@@ -10,10 +10,11 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import YamlEditor from "./YamlEditor.vue";
 
-export default {
+export default defineComponent({
 	name: "YamlEditorContainer",
 	components: { YamlEditor },
 	props: {
@@ -30,7 +31,7 @@ export default {
 	},
 	watch: {
 		modelValue: {
-			handler(newVal) {
+			handler(newVal: string | undefined) {
 				if (this.localValue !== newVal) {
 					this.localValue = newVal;
 				}
@@ -38,12 +39,12 @@ export default {
 			immediate: true,
 		},
 		localValue: {
-			handler(newVal) {
+			handler(newVal: string | undefined) {
 				this.$emit("update:modelValue", newVal);
 			},
 		},
 	},
-};
+});
 </script>
 
 <style scoped>
