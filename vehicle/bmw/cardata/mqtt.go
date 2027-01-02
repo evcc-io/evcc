@@ -169,17 +169,12 @@ func (v *MqttConnector) runMqtt(ctx context.Context, token *oauth2.Token) error 
 
 	v.log.DEBUG.Printf("connect streaming (using gcid %s, id_token %s, valid: %v)", gcid, idToken, token.Expiry.Round(time.Second))
 
-	u, err := url.Parse(StreamingURL)
-	if err != nil {
-		return err
-	}
-
 	timeout := 30 * time.Second
 	topic := fmt.Sprintf("%s/+", gcid)
 	errC := make(chan error, 1)
 
 	return pluginmqtt.Session(ctx, autopaho.ClientConfig{
-		ServerUrls:                    []*url.URL{u},
+		ServerUrls:                    []*url.URL{url.MustParse(StreamingURL)},
 		KeepAlive:                     30,
 		CleanStartOnInitialConnection: true,
 		ConnectTimeout:                timeout,

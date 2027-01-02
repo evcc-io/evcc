@@ -302,11 +302,6 @@ func (v *Connector) trySubscribe(s *session, vin string) error {
 
 // runSession streams until the connection must be renewed or the connector is stopped
 func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
-	u, err := url.Parse(StreamingURL)
-	if err != nil {
-		return err
-	}
-
 	timeout := 30 * time.Second
 
 	disconnected := func() {
@@ -321,8 +316,8 @@ func (v *Connector) runSession(ctx context.Context, token *oauth2.Token) error {
 		deadline = exp
 	}
 
-	err = pluginmqtt.Session(ctx, autopaho.ClientConfig{
-		ServerUrls: []*url.URL{u},
+	err := pluginmqtt.Session(ctx, autopaho.ClientConfig{
+		ServerUrls: []*url.URL{url.MustParse(StreamingURL)},
 		KeepAlive:  60,
 		// the broker session survives token renewal, messages published meanwhile are delivered on reconnect
 		CleanStartOnInitialConnection: false,

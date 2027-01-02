@@ -147,7 +147,7 @@ func newDsmr(ctx context.Context, log *util.Logger, dial func() (io.ReadCloser, 
 // unit suffix stripped, e.g. `000084.276*kWh` -> `000084.276`.
 func parseFrame(frame string) map[string]string {
 	objects := make(map[string]string)
-	for _, m := range objectRegexp.FindAllStringSubmatch(frame, -1) {
+	for m := range objectRegexp.AllStringSubmatch(frame) {
 		value, _, _ := strings.Cut(m[2], "*")
 		objects[m[1]] = value
 	}
