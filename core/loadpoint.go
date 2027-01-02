@@ -143,6 +143,7 @@ type Loadpoint struct {
 	enabled             bool             // Charger enabled state
 	phases              int              // Charger enabled phases, guarded by mutex
 	measuredPhases      int              // Charger physically measured phases
+	observedPhases      int              // Highest measured phases since vehicle connected
 	offeredCurrent      float64          // Charger current limit
 	socUpdated          time.Time        // Soc updated timestamp (poll: connected)
 	vehicleDetect       time.Time        // Vehicle connected timestamp
@@ -705,7 +706,10 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	lp.clearPlanLock()
 
 	// phases are unknown when vehicle disconnects
-	lp.ResetMeasuredPhases()
+	lp.Lock()
+	lp.observedPhases = 0
+	lp.resetMeasuredPhases()
+	lp.Unlock()
 
 	// energy and duration
 	lp.energyMetrics.Publish("session", lp)
@@ -2316,6 +2320,11 @@ func (lp *Loadpoint) phasesFromChargeCurrents() {
 		if phases >= 1 {
 			lp.Lock()
 			lp.measuredPhases = phases
+			// sanity check - we should not assume less active phases than actually measured
+			if lp.activePhases() < phases {
+				lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", phases, lp.getVehiclePhases(), lp.phases)
+			}
+			lp.observedPhases = max(lp.observedPhases, phases)
 			lp.Unlock()
 
 			lp.log.DEBUG.Printf("detected active phases: %dp", phases)
