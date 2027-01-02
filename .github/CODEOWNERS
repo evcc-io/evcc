@@ -401,6 +401,7 @@
 /templates/definition/vehicle/hyundai-us.yaml @marcusb
 /templates/definition/vehicle/hyundai.yaml @RustyDust @TMA84 @VolkerK62 @aldasilva0
 /templates/definition/vehicle/ioBroker.bmw.yaml @Chris685 @StefanSchoof @marcelGoerentz
+/templates/definition/vehicle/iobroker.yaml @Chris685
 /templates/definition/vehicle/iso15118.yaml @DerAndereAndi @kaindl
 /templates/definition/vehicle/jeep-stellantis.yaml @fwelvering
 /templates/definition/vehicle/jlr-datahub.yaml @Wulflord81

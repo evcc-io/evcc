@@ -20,9 +20,9 @@ type Device struct {
 	values   *util.Monitor[map[sunny.ValueID]any]
 	password atomic.Value
 
-	mu    sync.Mutex
-	users int
-	stop  chan struct{}
+	mu     sync.Mutex
+	users  int
+	cancel context.CancelFunc
 }
 
 // SetPassword sets the password for device communication
@@ -55,8 +55,9 @@ func (d *Device) Run(ctx context.Context) {
 	defer d.mu.Unlock()
 
 	if d.users++; d.users == 1 {
-		d.stop = make(chan struct{})
-		go d.run(d.stop)
+		runCtx, cancel := context.WithCancel(context.Background())
+		d.cancel = cancel
+		go d.run(runCtx)
 	}
 
 	context.AfterFunc(ctx, d.release)
@@ -67,17 +68,17 @@ func (d *Device) release() {
 	defer d.mu.Unlock()
 
 	if d.users--; d.users == 0 {
-		close(d.stop)
+		d.cancel()
 	}
 }
 
-func (d *Device) run(stop <-chan struct{}) {
+func (d *Device) run(ctx context.Context) {
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 
 	for {
 		select {
-		case <-stop:
+		case <-ctx.Done():
 			return
 		case <-tick.C:
 			if err := d.UpdateValues(); err != nil {
