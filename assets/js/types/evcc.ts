@@ -1358,8 +1358,6 @@ export interface BatteryMeter extends Meter {
   modes?: string[];
   /** Usable battery capacity in kWh, adjusted by battery health if the device reports it. Zero when not specified. */
   capacity: number;
-  /** Battery health in % of the nominal capacity. Can exceed 100 for new batteries. Only set if reported by the device. */
-  soh?: number;
   /** Minimum soc (reserve) in % as configured on the device. */
   minSoc?: number;
   /** Maximum soc (charge limit) in % as configured on the device. */

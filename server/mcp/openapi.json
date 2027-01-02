@@ -4838,10 +4838,6 @@
             "description": "Usable battery capacity in kWh, adjusted by battery health if the device reports it. Zero when not specified.",
             "type": "number"
           },
-          "soh": {
-            "description": "Battery health in % of the nominal capacity. Can exceed 100 for new batteries. Only set if reported by the device.",
-            "type": "number"
-          },
           "minSoc": {
             "description": "Minimum soc (reserve) in % as configured on the device.",
             "type": "number"
