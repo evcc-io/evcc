@@ -1,0 +1,104 @@
+template: ctc-bms
+products:
+  - brand: CTC
+    description:
+      en: BMS (power meter)
+      de: BMS (Leistungsmessung)
+group: heating
+requirements:
+  description:
+    en: |
+      Tested with EcoZenith i250 and EcoAir 406 via a Modbus TCP-to-RTU gateway. For other controllers, verify the required [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf) registers and scaling first.
+
+      Select one component per meter. Immersion heater power uses 62168 (FC03, 0.1 kW). The compressor estimate requires the [legacy FC04 block 641–650](https://github.com/Walkramis/CTC-EcoHeat400---Homeassistant/blob/main/CTC%20modbus%20parameter%20list.pdf#page=6) with current (645, 0.1 A) and relay state (650, bit 0 observed on the i250), balanced phase currents and a calibrated effective power factor.
+    de: |
+      Getestet mit EcoZenith i250 und EcoAir 406 über ein Modbus-TCP-zu-RTU-Gateway. Bei anderen Reglern zuerst die benötigten [CTC BMS](https://ctc.se/file-download/8d8da8b1da79dae7a2f41a08c712f910.pdf)-Register und Skalierungsfaktoren prüfen.
+
+      Pro Zähler eine Komponente wählen. Die Heizstableistung nutzt 62168 (FC03, 0,1 kW). Die Schätzung der Verdichterleistung erfordert den [älteren FC04-Block 641–650](https://github.com/Walkramis/CTC-EcoHeat400---Homeassistant/blob/main/CTC%20modbus%20parameter%20list.pdf#page=6) mit Strom (645, 0,1 A) und Relaisstatus (650, Bit 0 am i250 beobachtet), symmetrische Phasenströme und einen kalibrierten effektiven Leistungsfaktor.
+protocols: [modbus]
+params:
+  - name: usage
+    choice: ["aux"]
+  - name: modbus
+    choice: ["tcpip"]
+    id: 1
+    timeout: 10s
+  - name: component
+    type: choice
+    choice: ["compressor", "heater"]
+    default: compressor
+    required: true
+    description:
+      en: Component
+      de: Komponente
+  - name: powerfactor
+    type: float
+    example: "0.8"
+    description:
+      en: Power factor (required for compressor)
+      de: Leistungsfaktor (Pflicht für Verdichter)
+    help:
+      en: Required for compressor estimates. Enter a calibrated value greater than 0 and at most 1.
+      de: Für den Verdichter einen kalibrierten Wert größer als 0 und höchstens 1 eingeben.
+  - name: phasevoltage
+    type: int
+    default: 230
+    unit: V
+    description:
+      en: Phase-to-neutral voltage
+      de: Spannung gegen Neutralleiter
+  - name: phasecount
+    type: int
+    default: 3
+    description:
+      en: Compressor phases
+      de: Verdichterphasen
+render: |
+  type: custom
+  power:
+  {{- if eq .component "heater" }}
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 62168
+      type: holding
+      encoding: int16
+    scale: 100
+  {{- else }}
+    source: js
+    in:
+  {{- $pf := float64 .powerfactor }}
+  {{- if not (and (gt $pf 0.0) (le $pf 1.0)) }}
+  {{- fail "Set effective power factor for the compressor (0 < powerfactor <= 1)" }}
+  {{- end }}
+      - name: currentRaw
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 645
+            type: input
+            encoding: int16
+          block:
+            register: 641
+            count: 10
+      - name: relays
+        type: int
+        config:
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 650
+            type: input
+            encoding: int16
+          block:
+            register: 641
+            count: 10
+    script: |
+      var volts = Number({{ .phasevoltage | quote }});
+      var phases = Number({{ .phasecount | quote }});
+      if (!(volts >= 180 && volts <= 270) || (phases !== 1 && phases !== 3)) throw new Error("Invalid supply");
+      if (currentRaw < 0 || currentRaw === 32767 || relays === -9999 || relays === -1) throw new Error("Invalid compressor data");
+      (relays & 1) ? currentRaw / 10 * phases * volts * {{ $pf }} : 0
+  {{- end }}
