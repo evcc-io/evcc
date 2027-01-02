@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/OpenEVSE/go-openevse"
@@ -97,11 +100,44 @@ func NewOpenEVSE(ctx context.Context, uri, user, password string, phases1p3p boo
 		implement.Has(c, implement.PhaseSwitcher(c.phases1p3p))
 	}
 
-	// evcc does not cancel a device's context on shutdown, so release the
-	// claim through the shutdown hooks instead
-	shutdown.Register(conn.Close)
+	openevseTrack(ctx, conn)
 
 	return c, nil
+}
+
+var (
+	openevseMu    sync.Mutex
+	openevseConns = make(map[*openevse.Client]struct{})
+	openevseOnce  sync.Once
+)
+
+// openevseTrack releases the claims of the live connections through a single
+// shutdown hook, since evcc does not cancel a device's context on shutdown.
+// A connection is forgotten once its device context ends.
+func openevseTrack(ctx context.Context, conn *openevse.Client) {
+	openevseOnce.Do(func() {
+		shutdown.Register(func() {
+			openevseMu.Lock()
+			conns := slices.Collect(maps.Keys(openevseConns))
+			openevseMu.Unlock()
+
+			var wg sync.WaitGroup
+			for _, conn := range conns {
+				wg.Go(conn.Close)
+			}
+			wg.Wait()
+		})
+	})
+
+	openevseMu.Lock()
+	openevseConns[conn] = struct{}{}
+	openevseMu.Unlock()
+
+	context.AfterFunc(ctx, func() {
+		openevseMu.Lock()
+		delete(openevseConns, conn)
+		openevseMu.Unlock()
+	})
 }
 
 // openevseLogger adapts util.Logger to openevse.Logger
