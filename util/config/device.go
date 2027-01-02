@@ -48,6 +48,7 @@ type configurableDevice[T any] struct {
 	config   *Config
 	instance T
 	cancel   context.CancelFunc
+	replaced func(old T) // set by the handler
 }
 
 // NewConfigurableDevice creates a device. cancel ends the context of the instance and may be nil.
@@ -96,14 +97,29 @@ func (d *configurableDevice[T]) Update(config map[string]any, instance T, opt ..
 // Replace updates the config and swaps the instance, stopping the previous one
 func (d *configurableDevice[T]) Replace(config map[string]any, instance T, cancel context.CancelFunc, opt ...func(*Config)) error {
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	if err := d.config.Update(config, opt...); err != nil {
+		d.mu.Unlock()
 		return err
 	}
 	d.stop()
+	old := d.instance
 	d.instance = instance
 	d.cancel = cancel
+	replaced := d.replaced
+	d.mu.Unlock()
+
+	// notify unlocked, subscribers read the device
+	if replaced != nil {
+		replaced(old)
+	}
 	return nil
+}
+
+// onReplace sets the callback for a replaced instance
+func (d *configurableDevice[T]) onReplace(fn func(old T)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.replaced = fn
 }
 
 // Delete deletes the config and stops the instance

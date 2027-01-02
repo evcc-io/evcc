@@ -54,6 +54,13 @@ func (cp *handler[T]) Add(dev Device[T]) error {
 	cp.devices = append(cp.devices, dev)
 	cp.mu.Unlock()
 
+	// publish the device with the instance it had before its update
+	if d, ok := dev.(interface{ onReplace(func(old T)) }); ok {
+		d.onReplace(func(old T) {
+			bus.Publish(cp.topic, OpUpdate, NewStaticDevice(dev.Config(), old))
+		})
+	}
+
 	bus.Publish(cp.topic, OpAdd, dev)
 
 	return nil
@@ -75,11 +82,6 @@ func (cp *handler[T]) Delete(name string) error {
 	cp.mu.Unlock()
 
 	return fmt.Errorf("%w: %s", ErrNotFound, name)
-}
-
-// Update publishes the device with the instance it had before its update
-func (cp *handler[T]) Update(dev Device[T], old T) {
-	bus.Publish(cp.topic, OpUpdate, NewStaticDevice(dev.Config(), old))
 }
 
 // ByName provides device by name
