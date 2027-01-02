@@ -8,10 +8,10 @@ import (
 	"text/template"
 
 	"github.com/Masterminds/sprig/v3"
-	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/globalconfig"
 	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/util"
+	"github.com/evcc-io/evcc/util/config"
 )
 
 // Event is a notification event
@@ -30,7 +30,6 @@ type Vehicles interface {
 // Hub subscribes to event notifications and sends them to client devices
 type Hub struct {
 	definitions globalconfig.MessagingEvents
-	sender      []api.Messenger
 	vehicles    Vehicles
 }
 
@@ -61,11 +60,6 @@ func NewHub(cc globalconfig.MessagingEvents, vv Vehicles) (*Hub, error) {
 	}
 
 	return h, nil
-}
-
-// Add adds a sender to the list of senders
-func (h *Hub) Add(sender api.Messenger) {
-	h.sender = append(h.sender, sender)
 }
 
 // apply applies the event template to the content to produce the actual message
@@ -116,7 +110,9 @@ func (h *Hub) Run(events <-chan Event) {
 	log := util.NewLogger("push")
 
 	for ev := range events {
-		if len(h.sender) == 0 {
+		// read per event to follow messengers added, updated or deleted at runtime
+		senders := config.Instances(config.Messengers().Devices())
+		if len(senders) == 0 {
 			continue
 		}
 
@@ -141,7 +137,7 @@ func (h *Hub) Run(events <-chan Event) {
 			continue
 		}
 
-		for _, sender := range h.sender {
+		for _, sender := range senders {
 			go sender.Send(title, msg)
 		}
 	}

@@ -1200,12 +1200,6 @@ func configureMessengers(confMessaging *globalconfig.Messaging, confEvents *glob
 		return messageChan, fmt.Errorf("failed configuring push services: %w", err)
 	}
 
-	for _, dev := range config.Messengers().Devices() {
-		if inst := dev.Instance(); inst != nil {
-			messageHub.Add(inst)
-		}
-	}
-
 	go messageHub.Run(messageChan)
 
 	return messageChan, nil
