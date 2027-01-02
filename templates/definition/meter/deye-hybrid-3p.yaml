@@ -349,136 +349,49 @@ render: |
     block: # 588-625
       register: 588
       count: 38
+  limitsoc: # program SoC, a discharge current limit would also block backup
+    source: convert
+    convert: float2int
+    set:
+      source: sequence
+      set:
+      {{- range $program := list 1 2 3 4 5 6 }}
+      - source: modbus
+        {{- include "modbus" $ | indent 6 }}
+        register:
+          address: {{ add 165 $program }} # Program 1-6 SoC
+          type: writemultiple
+          decode: uint16
+      {{- end }}
   batterymode:
     source: switch
     switch:
     - case: 1 # normal
       set:
-        source: sequence
+        source: const
+        value: {{ .maxdischargecurrent }}
         set:
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 166 # Program 1 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 167 # Program 2 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 168 # Program 3 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 169 # Program 4 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 170 # Program 5 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 171 # Program 6 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .maxdischargecurrent }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 109 # Battery Max Discharging Current
-              type: writemultiple
-              decode: uint16
+          source: modbus
+          {{- include "modbus" . | indent 8 }}
+          register:
+            address: 109 # Battery Max Discharging Current
+            type: writemultiple
+            decode: uint16
     - case: 2 # holddischarge - prevent discharge
       set:
         source: sequence
         set:
         - source: const
-          value: {{ .minsoc }}
+          value: 0x00FF # Week, enable TOU
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
             register:
-              address: 166 # Program 1 SOC
+              address: 146 # Time of Use
               type: writemultiple
               decode: uint16
         - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 167 # Program 2 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 168 # Program 3 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 169 # Program 4 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 170 # Program 5 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: {{ .minsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 171 # Program 6 SOC
-              type: writemultiple
-              decode: uint16
-        - source: const
-          value: 0
+          value: {{ .maxdischargecurrent }}
           set:
             source: modbus
             {{- include "modbus" . | indent 10 }}
@@ -499,17 +412,6 @@ render: |
               address: 128 # Battery Grid Charging Current
               type: writemultiple
               decode: uint16
-        {{- range $program := list 1 2 3 4 5 6 }}
-        - source: const
-          value: {{ $.maxsoc }}
-          set:
-            source: modbus
-            {{- include "modbus" $ | indent 10 }}
-            register:
-              address: {{ add 165 $program }} # Program 1-6 SOC
-              type: writemultiple
-              decode: uint16
-        {{- end }}
         {{- range $program := list 1 2 3 4 5 6 }}
         - source: go
           in:
