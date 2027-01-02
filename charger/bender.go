@@ -28,6 +28,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -83,6 +84,7 @@ const (
 	bendRegHemsPowerLimit          = 1002 // HEMS Power Limit (W). Deprecated from protocol 1.5.
 	bendRegMennekesCurrentLimit10  = 2001 // HEMS Current Limit (0.1 A). Protocol 1.5+.
 	bendRegMennekesPowerLimit      = 2002 // HEMS Power Limit (W). Protocol 1.5+.
+	bendRegMennekesHemsMode        = 2010 // HEMS mode: 1 read only, 2 control. Protocol 1.5+.
 	bendRegMennekesPowerLimitMin   = 2012 // HEMS Power Limit minimum and maximum (W, 2 registers). Protocol 1.5+.
 	bendRegMennekesPhaseSwitchMode = 2020 // 0: 1p only, 1: 3p only, 2: dynamic, 3: only without EV. Protocol 1.5+.
 	bendRegMennekesAssignedPhases  = 2023 // 0: none, 1: 1p, 2: 3p. Protocol 1.5+.
@@ -217,6 +219,14 @@ func NewBenderCC(ctx context.Context, settings modbus.TcpSettings, cache time.Du
 		wb.regCurr, wb.regPower = bendRegHemsCurrentLimit10, bendRegHemsPowerLimit
 		if wb.proto15 {
 			wb.regCurr, wb.regPower = bendRegMennekesCurrentLimit10, bendRegMennekesPowerLimit
+
+			b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesHemsMode, 1)
+			if err != nil {
+				return nil, fmt.Errorf("energy management mode: %w", err)
+			}
+			if binary.BigEndian.Uint16(b) == 1 {
+				return nil, errors.New("energy management is read only, charger will ignore limits: turn on 'Energiemanagementsystem aktivieren' in the charger's web interface")
+			}
 		}
 
 		implement.Has(wb, implement.ChargerEx(wb.maxCurrentMillis))
@@ -266,12 +276,7 @@ func (wb *BenderCC) supportsPhaseSwitchingMennekes() bool {
 
 // heartbeat ensures that SEMP device control updates are sent about once per minute
 func (wb *BenderCC) heartbeat(ctx context.Context) {
-	for tick := time.Tick(5 * time.Second); ; {
-		select {
-		case <-tick:
-		case <-ctx.Done():
-			return
-		}
+	for range util.WaitTicks(ctx, 5*time.Second) {
 		if time.Since(wb.semp.conn.Updated()) >= time.Minute {
 			// Send a very high power value to allow full control between 6 and 16A via modbus
 			// Note: This will not trigger a phase switch, as the value is above the max. power consumption
@@ -706,6 +711,9 @@ func (wb *BenderCC) Diagnose() {
 	}
 	if !wb.proto15 {
 		return
+	}
+	if b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesHemsMode, 1); err == nil {
+		fmt.Printf("\tHEMS Mode:\t%d\n", binary.BigEndian.Uint16(b))
 	}
 	if b, err := wb.conn.ReadHoldingRegisters(bendRegMennekesPowerLimitMin, 2); err == nil {
 		fmt.Printf("\tPower Limit Range:\t%d-%d W\n", binary.BigEndian.Uint16(b), binary.BigEndian.Uint16(b[2:]))

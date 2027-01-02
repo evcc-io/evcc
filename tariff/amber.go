@@ -1,6 +1,7 @@
 package tariff
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -28,10 +29,10 @@ type Amber struct {
 var _ api.Tariff = (*Amber)(nil)
 
 func init() {
-	registry.Add("amber", NewAmberFromConfig)
+	registry.AddCtx("amber", NewAmberFromConfig)
 }
 
-func NewAmberFromConfig(other map[string]any) (api.Tariff, error) {
+func NewAmberFromConfig(ctx context.Context, other map[string]any) (api.Tariff, error) {
 	var cc struct {
 		embed   `mapstructure:",squash"`
 		Token   string
@@ -73,7 +74,7 @@ func NewAmberFromConfig(other map[string]any) (api.Tariff, error) {
 		}),
 	}
 
-	return runOrError(t)
+	return runOrError(ctx, t)
 }
 
 type amberInterval struct {
@@ -83,15 +84,15 @@ type amberInterval struct {
 	estimate   bool
 }
 
-func (t *Amber) run(done chan error) {
+func (t *Amber) run(ctx context.Context, done chan error) {
 	var once sync.Once
 
-	for tick := time.Tick(time.Minute); ; <-tick {
+	for range ticks(ctx, time.Minute) {
 		var res []amber.PriceInfo
 
 		if err := backoff.Retry(func() error {
 			return backoffPermanentError(t.GetJSON(t.uri, &res))
-		}, bo()); err != nil {
+		}, bo(ctx)); err != nil {
 			if reportError(&once, done, err) {
 				return
 			}

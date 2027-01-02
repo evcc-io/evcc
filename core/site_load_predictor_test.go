@@ -18,7 +18,6 @@ import (
 
 func TestApplyTemperatureCorrection(t *testing.T) {
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	now := time.Now().Truncate(15 * time.Minute)
 

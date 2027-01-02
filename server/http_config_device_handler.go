@@ -180,6 +180,12 @@ func deviceConfigMap[T any](class templates.Class, dev config.Device[T], hidePri
 		}
 	}
 
+	if conf.Type == typeTemplate {
+		if tmpl, err := templateForConfig(class, conf.Other); err == nil && tmpl.Deprecated {
+			dc["deprecated"] = true
+		}
+	}
+
 	return dc, nil
 }
 

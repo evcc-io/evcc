@@ -108,3 +108,8 @@ func TestMap(t *testing.T) {
 		assert.Equal(t, "*****", result[field], "%s should be redacted", field)
 	}
 }
+
+func TestModbusClientKey(t *testing.T) {
+	res := String("clientcert: foo\nclientkey: |\n  bar\ntls: true")
+	assert.Equal(t, "clientcert: *****\nclientkey: *****\ntls: true", res)
+}

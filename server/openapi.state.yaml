@@ -240,7 +240,7 @@ components:
           description: Home battery is allowed to discharge to the grid (experimental).
           type: boolean
         solarAdjusted:
-          description: Solar forecast is adjusted to real production data (experimental).
+          description: Solar forecast is adjusted to real production data.
           type: boolean
         batteryGridChargeLimit:
           description: Price or emission limit for charging the home battery from grid.
@@ -483,6 +483,9 @@ components:
           type: number
         maxSoc:
           description: Maximum soc (charge limit) in % as configured on the device.
+          type: number
+        efficiency:
+          description: "Round trip efficiency (0-1) that battery price and optimizer calculate with: metered, at most 0.9, or the default 0.9."
           type: number
         suggestion:
           $ref: "#/components/schemas/BatterySuggestion"
@@ -730,7 +733,7 @@ components:
           items:
             $ref: "#/components/schemas/ForecastSlot"
         solar:
-          description: Solar production forecast. Expected power over time.
+          description: Solar production forecast. Expected power over time. Adjusted to real production data if enabled.
           type: array
           items:
             $ref: "#/components/schemas/TimeseriesEntry"
@@ -1907,7 +1910,7 @@ components:
           description: Correction factor applied to the forecast based on past production.
           type: number
         days:
-          description: Expected production per day, starting today.
+          description: Expected production per day, starting today. Adjusted to real production data if enabled.
           type: array
           items:
             $ref: "#/components/schemas/EnergyByDay"
@@ -2073,6 +2076,9 @@ components:
             type: string
         capacity:
           description: Usable battery capacity in kWh.
+          type: number
+        efficiency:
+          description: Learned charge efficiency, 0.9 means 90%. Above 1 if the configured capacity is too high, missing until learned.
           type: number
         phases:
           description: Maximum number of phases supported by the vehicle. Zero means unknown.

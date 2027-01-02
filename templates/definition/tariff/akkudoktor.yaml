@@ -1,0 +1,35 @@
+template: akkudoktor
+link: https://tools.akkudoktor.net/strompreis/
+products:
+  - brand: Akkudoktor
+requirements:
+  description:
+    en: Hourly spot prices for Germany and Luxembourg, followed by a price forecast. Prices exclude surcharges and VAT.
+    de: Stündliche Börsenstrompreise für Deutschland und Luxemburg mit anschließender Preisvorhersage. Die Preise enthalten keine Aufschläge oder Mehrwertsteuer.
+  evcc: ["skiptest"]
+group: price
+countries: ["DE", "LU"]
+protocols: [http]
+cloud: true
+params:
+  - preset: tariff-base
+render: |
+  type: custom
+  {{ include "base" . }}
+  forecast:
+    source: http
+    uri: https://tools.akkudoktor.net/strompreis/forecast.json
+    cache: 1m
+    jq: |
+      def rate($estimate):
+        (.[0] / 1000) as $start |
+        {
+          start: ($start | todate),
+          end: ($start + 3600 | todate),
+          value: (.[1] / 100),
+          estimate: $estimate
+        };
+      if .demo then error("Akkudoktor returned demo data")
+      elif .unit != "ct/kWh" then error("unexpected price unit")
+      else [(.known[] | rate(false)), (.forecast[] | rate(true))] | tostring
+      end

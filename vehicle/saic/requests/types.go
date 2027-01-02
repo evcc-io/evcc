@@ -73,6 +73,13 @@ type ChargeStatus struct {
 	}
 }
 
+// ChargingControl contains the vehicle-side charging command acknowledgement.
+type ChargingControl struct {
+	ChrgCtrlDspCmd int `json:"chrgCtrlDspCmd"`
+	ChrgCtrlResp   int `json:"chrgCtrlResp"`
+	RvcReqSts      int `json:"rvcReqSts"`
+}
+
 type LoginData struct {
 	Tenant_id     string
 	LanguageType  string

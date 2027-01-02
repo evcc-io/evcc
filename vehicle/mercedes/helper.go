@@ -47,6 +47,8 @@ const (
 	XApplicationNameNORAM      = "mycar-store-us"
 	UserAgent                  = "MyCar/%s (com.daimler.ris.mercedesme.%s.ios; %s %s) Alamofire/5.4.0"
 	UserAgentAPAC              = "mycar-store-ap v%s, %s %s, SDK %s"
+	PushUserAgentEMEA          = "Mercedes-Benz/3044 CFNetwork/3860.400.22 Darwin/25.3.0"
+	PushUserAgentNORAM         = "mycar-store-us v%s, %s %s, SDK %s"
 	Locale                     = "en-GB"
 	CountryCode                = "EN"
 )

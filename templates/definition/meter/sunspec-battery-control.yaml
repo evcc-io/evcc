@@ -14,7 +14,21 @@ params:
     id: 1
   - preset: battery-params
   - name: minsoc+set
+    help:
+      de: ... Ohne Angabe gilt das Minimum des Herstellers. Eine am Gerät eingestellte Reserve wird überschrieben.
+      en: ... If empty, the manufacturer minimum is used. A reserve configured on the device is overwritten.
+    default:
+      source: sunspec
+      value: 802:SoCMin # not SoCRsvMin, battery control writes it via limitsoc
+      nan: true # not implemented is no error
   - name: maxsoc+set
+    default:
+      source: sunspec
+      value:
+        - 802:SocRsvMax
+        - 802:SoCMax
+      nan: true
+      nonzero: true # 0 is no valid upper limit, try the next point
 render: |
   {{- if eq .usage "battery" }}
   type: custom
@@ -30,5 +44,8 @@ render: |
     source: sunspec
     {{- include "modbus" . | indent 2 }}
     value: 802:SoCRsvMin
-  {{- include "battery-params" . }}
+  {{- include "battery-capacity" . }}
+  minsoc: {{ .minsoc:default }}
+  maxsoc: {{ .maxsoc:default }}
+  {{- include "battery-power" . }}
   {{- end }}

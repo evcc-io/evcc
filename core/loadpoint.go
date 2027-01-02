@@ -24,6 +24,7 @@ import (
 	"github.com/evcc-io/evcc/core/site"
 	"github.com/evcc-io/evcc/core/soc"
 	"github.com/evcc-io/evcc/core/types"
+	"github.com/evcc-io/evcc/core/vehicle"
 	"github.com/evcc-io/evcc/core/wrapper"
 	"github.com/evcc-io/evcc/messenger"
 	"github.com/evcc-io/evcc/util"
@@ -97,7 +98,7 @@ type Loadpoint struct {
 
 	rwMutex      atomic.Int64 // count reentrant RWMutex
 	sync.RWMutex              // guard status
-	vmu          sync.RWMutex // guard vehicle
+	vmu          sync.RWMutex // guard vehicle, socEstimator and vehicleSoc; never take lp.mu while holding it
 
 	// exposed public configuration
 	CircuitRef    string `mapstructure:"circuit"`    // Circuit reference
@@ -142,6 +143,7 @@ type Loadpoint struct {
 	enabled             bool             // Charger enabled state
 	phases              int              // Charger enabled phases, guarded by mutex
 	measuredPhases      int              // Charger physically measured phases
+	observedPhases      int              // Highest measured phases since vehicle connected
 	offeredCurrent      float64          // Charger current limit
 	socUpdated          time.Time        // Soc updated timestamp (poll: connected)
 	vehicleDetect       time.Time        // Vehicle connected timestamp
@@ -625,7 +627,7 @@ func (lp *Loadpoint) evChargeStartHandler() {
 			session.Created = lp.clock.Now()
 		}
 		// capture start soc once available (may not be present at session start)
-		if soc := lp.vehicleSoc; session.SocStart == nil && soc > 0 && !lp.chargerHasFeature(api.Heating) {
+		if soc := lp.GetSoc(); session.SocStart == nil && soc > 0 && !lp.chargerHasFeature(api.Heating) {
 			session.SocStart = &soc
 		}
 	})
@@ -704,7 +706,10 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	lp.clearPlanLock()
 
 	// phases are unknown when vehicle disconnects
-	lp.ResetMeasuredPhases()
+	lp.Lock()
+	lp.observedPhases = 0
+	lp.resetMeasuredPhases()
+	lp.Unlock()
 
 	// energy and duration
 	lp.energyMetrics.Publish("session", lp)
@@ -717,7 +722,7 @@ func (lp *Loadpoint) evVehicleDisconnectHandler() {
 	// the previous session's SoC must not satisfy limits on the next connection
 	// skip for integrated devices: their SoC comes from the charger and the "disconnect" is the socket switching off
 	if !lp.chargerHasFeature(api.IntegratedDevice) {
-		lp.vehicleSoc = 0
+		lp.setSoc(0)
 		lp.publish(keys.VehicleSoc, 0.0)
 	}
 
@@ -1233,7 +1238,7 @@ func (lp *Loadpoint) setStatus(status api.ChargeStatus) {
 // socBasedPlanning returns true if vehicle soc (optionally from charger) and capacity are available
 func (lp *Loadpoint) socBasedPlanning() bool {
 	v := lp.GetVehicle()
-	return (v != nil && v.Capacity() > 0) && (lp.vehicleHasSoc() || lp.vehicleSoc > 0)
+	return (v != nil && v.Capacity() > 0) && (lp.vehicleHasSoc() || lp.GetSoc() > 0)
 }
 
 // repeatingPlanning returns true if the current plan is a repeating plan
@@ -1269,7 +1274,7 @@ func (lp *Loadpoint) LimitSocReached() bool {
 	lp.RLock()
 	defer lp.RUnlock()
 	limit := lp.effectiveLimitSoc()
-	return limit > 0 && limit < 100 && lp.vehicleSoc >= float64(limit)
+	return limit > 0 && limit < 100 && lp.GetSoc() >= float64(limit)
 }
 
 // minSocNotReached checks if minimum is configured and not reached
@@ -1279,10 +1284,10 @@ func (lp *Loadpoint) minSocNotReached() bool {
 		return false
 	}
 
-	if lp.vehicleSoc != 0 {
-		active := lp.vehicleSoc < float64(minSoc)
+	if soc := lp.GetSoc(); soc != 0 {
+		active := soc < float64(minSoc)
 		if active {
-			lp.log.DEBUG.Printf("forced charging at vehicle soc %.0f%% (< %.0f%% min soc)", lp.vehicleSoc, float64(minSoc))
+			lp.log.DEBUG.Printf("forced charging at vehicle soc %.0f%% (< %.0f%% min soc)", soc, float64(minSoc))
 		}
 		return active
 	}
@@ -2315,6 +2320,11 @@ func (lp *Loadpoint) phasesFromChargeCurrents() {
 		if phases >= 1 {
 			lp.Lock()
 			lp.measuredPhases = phases
+			// sanity check - we should not assume less active phases than actually measured
+			if lp.activePhases() < phases {
+				lp.log.WARN.Printf("phase mismatch between %dp measured for %dp vehicle and %dp charger", phases, lp.getVehiclePhases(), lp.phases)
+			}
+			lp.observedPhases = max(lp.observedPhases, phases)
 			lp.Unlock()
 
 			lp.log.DEBUG.Printf("detected active phases: %dp", phases)
@@ -2521,6 +2531,11 @@ func (lp *Loadpoint) publishSocAndRange() {
 		var socErr error
 		socR, limitR, socErr = socAndLimit("vehicle", v, v)
 
+		// vehicle changed during the poll, start over with the new one
+		if lp.GetVehicle() != v {
+			return
+		}
+
 		// keep polling async vehicle APIs that return ErrMustRetry until a SoC
 		// arrives, instead of waiting for the next interval
 		if !errors.Is(socErr, api.ErrMustRetry) {
@@ -2540,16 +2555,24 @@ func (lp *Loadpoint) publishSocAndRange() {
 	}
 
 	if socEstimator != nil {
+		gradient := vehicle.Settings(lp.log, v).ChargeGradient()
+		prev := gradient.Get()
+
 		// nil soc extrapolates from charged energy while vehicle api is unavailable;
 		// don't overwrite a known soc while a freshly created estimator returns 0
 		if soc := socEstimator.Soc(socR, lp.GetChargedEnergy()); socR != nil || soc > 0 {
-			lp.vehicleSoc = soc
-			lp.log.DEBUG.Printf("vehicle soc (estimator): %.0f%%", lp.vehicleSoc)
+			lp.setSoc(soc)
+			lp.log.DEBUG.Printf("vehicle soc (estimator): %.0f%%", soc)
+		}
+
+		if gradient.Get() != prev && vehicle.Publish != nil {
+			vehicle.Publish()
 		}
 	} else if socR != nil {
-		lp.vehicleSoc = *socR
+		lp.setSoc(*socR)
 	}
-	lp.publish(keys.VehicleSoc, lp.vehicleSoc)
+	vehicleSoc := lp.GetSoc()
+	lp.publish(keys.VehicleSoc, vehicleSoc)
 
 	apiLimitSoc := 100
 	if limitR != nil {
@@ -2585,17 +2608,17 @@ func (lp *Loadpoint) publishSocAndRange() {
 			d = socEstimator.RemainingChargeDuration(float64(limitSoc), lp.chargePower)
 		}
 		e = socEstimator.RemainingChargeEnergy(limitSoc)
-	case v != nil && v.Capacity() > 0 && lp.vehicleSoc > 0:
+	case v != nil && v.Capacity() > 0 && vehicleSoc > 0:
 		if lp.charging() && lp.chargePower > 0 {
-			d = soc.RemainingChargeDuration(float64(limitSoc), lp.chargePower, lp.vehicleSoc, v.Capacity())
+			d = soc.RemainingChargeDuration(float64(limitSoc), lp.chargePower, vehicleSoc, v.Capacity())
 		}
-		e = soc.RemainingChargeEnergy(limitSoc, lp.vehicleSoc, v.Capacity())
+		e = soc.RemainingChargeEnergy(limitSoc, vehicleSoc, v.Capacity())
 	}
 	lp.SetRemainingDuration(d)
 	lp.SetRemainingEnergy(e)
 
 	// trigger message after variables are updated
-	lp.bus.Publish(evVehicleSoc, lp.vehicleSoc)
+	lp.bus.Publish(evVehicleSoc, vehicleSoc)
 }
 
 // addTask adds a single task to the queue
@@ -2872,7 +2895,7 @@ NO_DIM:
 		err = lp.disableUnlessClimater()
 
 	case lp.LimitSocReached() && !optimizerPlan:
-		lp.log.DEBUG.Printf("limitSoc reached: %.1f%% >= %d%%", lp.vehicleSoc, lp.EffectiveLimitSoc())
+		lp.log.DEBUG.Printf("limitSoc reached: %.1f%% >= %d%%", lp.GetSoc(), lp.EffectiveLimitSoc())
 		err = lp.disableUnlessClimater()
 
 	// immediate charging- must be placed after limits are evaluated
@@ -2943,7 +2966,7 @@ NO_DIM:
 	// Wake-up checks
 	if lp.enabled && lp.status == api.StatusB &&
 		// TODO take vehicle api limits into account
-		!lp.chargerHasFeature(api.IntegratedDevice) && int(lp.vehicleSoc) < lp.EffectiveLimitSoc() {
+		!lp.chargerHasFeature(api.IntegratedDevice) && int(lp.GetSoc()) < lp.EffectiveLimitSoc() {
 		switch lp.wakeUpTimer.Elapsed() {
 		case WakeUpTimerElapsed:
 			lp.wakeUpVehicle()

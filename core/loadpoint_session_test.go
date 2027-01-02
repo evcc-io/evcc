@@ -65,9 +65,7 @@ func TestSessionResetsSocEstimator(t *testing.T) {
 }
 
 func TestSession(t *testing.T) {
-	var err error
-	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
-	require.NoError(t, err)
+	require.NoError(t, serverdb.NewInstance("sqlite", ":memory:"))
 
 	db, err := session.NewStore("foo", serverdb.Instance)
 	require.NoError(t, err)
@@ -75,7 +73,6 @@ func TestSession(t *testing.T) {
 	clock := clock.NewMock()
 
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	mm := api.NewMockMeter(ctrl)
 	me := api.NewMockMeterEnergy(ctrl)
@@ -134,9 +131,7 @@ func TestSession(t *testing.T) {
 }
 
 func TestCloseSessionsOnStartup_emptyDb(t *testing.T) {
-	var err error
-	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
-	require.NoError(t, err)
+	require.NoError(t, serverdb.NewInstance("sqlite", ":memory:"))
 
 	db, err := session.NewStore("foo", serverdb.Instance)
 	require.NoError(t, err)
@@ -147,9 +142,7 @@ func TestCloseSessionsOnStartup_emptyDb(t *testing.T) {
 }
 
 func TestCloseSessionsOnStartup(t *testing.T) {
-	var err error
-	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
-	require.NoError(t, err)
+	require.NoError(t, serverdb.NewInstance("sqlite", ":memory:"))
 
 	db1, err := session.NewStore("foo", serverdb.Instance)
 	require.NoError(t, err)
@@ -229,9 +222,7 @@ func createMockSessions(db *session.DB, clock *clock.Mock) []*session.Session {
 }
 
 func TestResetHeatingSession(t *testing.T) {
-	var err error
-	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
-	require.NoError(t, err)
+	require.NoError(t, serverdb.NewInstance("sqlite", ":memory:"))
 
 	db, err := session.NewStore("foo", serverdb.Instance)
 	require.NoError(t, err)
@@ -239,7 +230,6 @@ func TestResetHeatingSession(t *testing.T) {
 	clock := clock.NewMock()
 
 	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
 
 	cc := api.NewMockCharger(ctrl)
 	fd := api.NewMockFeatureDescriber(ctrl)
@@ -304,9 +294,7 @@ func TestResetHeatingSession(t *testing.T) {
 func TestFinalizeSessionEnergy(t *testing.T) {
 	setup := func(t *testing.T) (*Loadpoint, *api.MockMeterEnergy, *api.MockChargeRater) {
 		t.Helper()
-		var err error
-		serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
-		require.NoError(t, err)
+		require.NoError(t, serverdb.NewInstance("sqlite", ":memory:"))
 		db, err := session.NewStore("foo", serverdb.Instance)
 		require.NoError(t, err)
 
@@ -390,9 +378,7 @@ func TestFinalizeSessionEnergyBeforeTransaction(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	rater := api.NewMockChargeRater(ctrl)
 
-	var err error
-	serverdb.Instance, err = serverdb.New("sqlite", ":memory:")
-	require.NoError(t, err)
+	require.NoError(t, serverdb.NewInstance("sqlite", ":memory:"))
 	db, err := session.NewStore("foo", serverdb.Instance)
 	require.NoError(t, err)
 

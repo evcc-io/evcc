@@ -31,7 +31,8 @@ func NewIdentity(log *util.Logger, brand, clientID, clientSecret string) oauth2.
 	mu.Lock()
 	defer mu.Unlock()
 
-	subject := brand + "." + clientID
+	// a changed secret must log in again without affecting vehicles using the previous one
+	subject := brand + "." + clientID + "." + clientSecret
 	if ts, ok := identities[subject]; ok {
 		return ts
 	}

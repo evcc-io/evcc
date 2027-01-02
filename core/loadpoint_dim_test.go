@@ -3,10 +3,7 @@ package core
 import (
 	"testing"
 
-	evbus "github.com/asaskevich/EventBus"
-	"github.com/benbjohnson/clock"
 	"github.com/evcc-io/evcc/api"
-	"github.com/evcc-io/evcc/util"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )
@@ -21,19 +18,8 @@ func TestLoadpointDim(t *testing.T) {
 	}{api.NewMockCharger(ctrl), dimmer}
 	charger.MockCharger.EXPECT().Enabled().Return(false, nil).AnyTimes()
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock.NewMock(),
-		charger:     charger,
-		chargeMeter: newChargeMeter(&Null{}),
-		chargeRater: &Null{},
-		chargeTimer: &Null{},
-		wakeUpTimer: NewTimer(),
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		phases:      1,
-	}
+	lp := newTestLoadpoint(charger)
+	lp.phases = 1
 	attachListeners(t, lp)
 
 	dimmer.EXPECT().DimPower().Return(4200.0).AnyTimes()
@@ -67,19 +53,8 @@ func TestLoadpointDimExempt(t *testing.T) {
 	charger.MockCharger.EXPECT().Enabled().Return(false, nil).AnyTimes()
 	charger.MockCharger.EXPECT().Status().Return(api.StatusA, nil).AnyTimes()
 
-	lp := &Loadpoint{
-		log:         util.NewLogger("foo"),
-		bus:         evbus.New(),
-		clock:       clock.NewMock(),
-		charger:     charger,
-		chargeMeter: newChargeMeter(&Null{}),
-		chargeRater: &Null{},
-		chargeTimer: &Null{},
-		wakeUpTimer: NewTimer(),
-		minCurrent:  minA,
-		maxCurrent:  maxA,
-		phases:      1,
-	}
+	lp := newTestLoadpoint(charger)
+	lp.phases = 1
 	attachListeners(t, lp)
 
 	dimmer.EXPECT().DimPower().Return(-1.0).AnyTimes()

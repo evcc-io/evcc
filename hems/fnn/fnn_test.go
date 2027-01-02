@@ -27,7 +27,7 @@ func boolG(v bool) func() (bool, error) {
 func TestCurtailmentNotConfigured(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 
-	fnn, err := NewFnn(&stubSite{}, 1e3, 1e3, nil, nil, nil, boolG(true), 0)
+	fnn, err := NewFnn(t.Context(), &stubSite{}, 1e3, 1e3, nil, nil, nil, boolG(true), 0)
 	require.NoError(t, err)
 
 	assert.Nil(t, fnn.CurtailedPercent())
@@ -41,7 +41,7 @@ func TestCurtailmentNotConfigured(t *testing.T) {
 // TestDimmingNotConfigured verifies that without W4 no dimming statement is
 // made, while curtailment via W3 remains available.
 func TestDimmingNotConfigured(t *testing.T) {
-	fnn, err := NewFnn(&stubSite{}, 0, 1e3, boolG(false), nil, nil, nil, 0)
+	fnn, err := NewFnn(t.Context(), &stubSite{}, 0, 1e3, boolG(false), nil, nil, nil, 0)
 	require.NoError(t, err)
 
 	assert.Nil(t, fnn.MaxConsumptionPower())
@@ -56,13 +56,13 @@ func TestDimmingNotConfigured(t *testing.T) {
 func TestProductionNominalMaxMissing(t *testing.T) {
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 
-	_, err := NewFnn(&stubSite{}, 0, 0, boolG(false), boolG(false), nil, nil, 0)
+	_, err := NewFnn(t.Context(), &stubSite{}, 0, 0, boolG(false), boolG(false), nil, nil, 0)
 	assert.Error(t, err)
 
-	_, err = NewFnn(&stubSite{}, 0, 0, boolG(false), nil, boolG(false), nil, 0)
+	_, err = NewFnn(t.Context(), &stubSite{}, 0, 0, boolG(false), nil, boolG(false), nil, 0)
 	assert.Error(t, err)
 
-	fnn, err := NewFnn(&stubSite{}, 0, 0, boolG(true), nil, nil, nil, 0)
+	fnn, err := NewFnn(t.Context(), &stubSite{}, 0, 0, boolG(true), nil, nil, nil, 0)
 	require.NoError(t, err)
 	assert.Equal(t, new(0.0), fnn.MaxProductionPower())
 }
@@ -81,7 +81,7 @@ func TestCurtailmentWithoutW3(t *testing.T) {
 		{false, true, 30, 3e3},
 		{true, true, 30, 3e3},
 	} {
-		fnn, err := NewFnn(&stubSite{}, 0, 1e4, nil, boolG(tc.s1), boolG(tc.s2), nil, 0)
+		fnn, err := NewFnn(t.Context(), &stubSite{}, 0, 1e4, nil, boolG(tc.s1), boolG(tc.s2), nil, 0)
 		require.NoError(t, err)
 
 		assert.Equal(t, new(tc.percent), fnn.CurtailedPercent(), tc)
@@ -127,7 +127,7 @@ func TestProductionNominalMaxInvalid(t *testing.T) {
 		{math.Inf(1)},
 		{math.Inf(-1)},
 	} {
-		_, err := NewFnn(&stubSite{}, 0, tc.nominal, boolG(false), boolG(false), nil, nil, 0)
+		_, err := NewFnn(t.Context(), &stubSite{}, 0, tc.nominal, boolG(false), boolG(false), nil, nil, 0)
 		assert.Error(t, err, tc.nominal)
 
 		// the deprecated maxcurtailpower must not replace an invalid productionnominalmax

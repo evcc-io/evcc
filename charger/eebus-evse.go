@@ -7,18 +7,18 @@ import (
 	"sync"
 	"time"
 
-	eebusapi "github.com/enbility/eebus-go/api"
-	ucapi "github.com/enbility/eebus-go/usecases/api"
-	"github.com/enbility/eebus-go/usecases/cem/evcc"
-	"github.com/enbility/eebus-go/usecases/cem/evcem"
-	spineapi "github.com/enbility/spine-go/api"
-	"github.com/enbility/spine-go/model"
+	eebusapi "github.com/evcc-io/eebus-go/api"
+	ucapi "github.com/evcc-io/eebus-go/usecases/api"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcc"
+	"github.com/evcc-io/eebus-go/usecases/cem/evcem"
 	"github.com/evcc-io/evcc/api"
 	"github.com/evcc-io/evcc/api/implement"
 	"github.com/evcc-io/evcc/core/loadpoint"
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/grid"
+	spineapi "github.com/evcc-io/spine-go/api"
+	"github.com/evcc-io/spine-go/model"
 	"github.com/samber/lo"
 )
 
@@ -42,6 +42,8 @@ type EEBus struct {
 
 	lastIdentification []string // last non-empty vehicle identification
 	chargedKWh         float64  // last session energy, kept until the next session reports
+
+	comStandard model.DeviceConfigurationKeyValueStringType // last known communication standard
 
 	enabled   bool
 	reconnect bool
@@ -161,6 +163,20 @@ func (c *EEBus) UseCaseEvent(device spineapi.DeviceRemoteInterface, entity spine
 	case evcc.EvConnected:
 		c.ev = entity
 		c.reconnect = true
+		c.comStandard = evcc.EVCCCommunicationStandardUnknown
+
+	case evcc.DataUpdateCommunicationStandard:
+		comStandard, err := c.cem.EvCC.CommunicationStandard(entity)
+		if err != nil {
+			return
+		}
+
+		// the pause limit differs between standards, so the limit must be written again
+		if isISO15118(c.comStandard) && comStandard == model.DeviceConfigurationKeyValueStringTypeIEC61851 {
+			c.log.WARN.Printf("vehicle communication fell back from %s to %s", c.comStandard, comStandard)
+			c.reconnect = true
+		}
+		c.comStandard = comStandard
 
 	case evcc.EvDisconnected:
 		c.ev = nil
@@ -176,6 +192,11 @@ func (c *EEBus) UseCaseEvent(device spineapi.DeviceRemoteInterface, entity spine
 		// acknowledge limit change
 		c.limitUpdated = time.Time{}
 	}
+}
+
+func isISO15118(comStandard model.DeviceConfigurationKeyValueStringType) bool {
+	return comStandard == model.DeviceConfigurationKeyValueStringTypeISO151182ED1 ||
+		comStandard == model.DeviceConfigurationKeyValueStringTypeISO151182ED2
 }
 
 func (c *EEBus) isEvConnected() (spineapi.EntityRemoteInterface, bool) {
@@ -379,15 +400,9 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 		limits = append(limits, limit)
 	}
 
-	// always set overload protection limits (obligation)
-	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
-		return c.cem.OpEV.WriteLoadControlLimits(evEntity, limits, cb)
-	}); err != nil {
+	if err := c.writeLimits(evEntity, limits, c.oscevLimits(evEntity, current)); err != nil {
 		return err
 	}
-
-	// additionally set self-consumption recommendation limits if available
-	c.writeOscevLimits(evEntity, current)
 
 	c.mux.Lock()
 	defer c.mux.Unlock()
@@ -397,22 +412,42 @@ func (c *EEBus) writeCurrentLimitData(evEntity spineapi.EntityRemoteInterface, c
 	return nil
 }
 
-// writeOscevLimits writes OSCEV recommendation limits if the use case is available.
+// writeLimits writes the obligation limits together with the recommendation limits, if any.
+// Separate writes could revert the obligation to a stale value (#37618).
+func (c *EEBus) writeLimits(evEntity spineapi.EntityRemoteInterface, obligations, recommendations []ucapi.LoadLimitsPhase) error {
+	if len(recommendations) > 0 {
+		err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+			return c.cem.OpEV.WriteLoadControlLimitsWithRecommendations(evEntity, obligations, recommendations, cb)
+		})
+		if err == nil {
+			return nil
+		}
+
+		// recommendations are optional and must not prevent the obligation
+		c.log.DEBUG.Println("failed to write combined limits, retrying without OSCEV:", err)
+	}
+
+	return eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
+		return c.cem.OpEV.WriteLoadControlLimits(evEntity, obligations, cb)
+	})
+}
+
+// oscevLimits returns the OSCEV recommendation limits, or nil if the use case is not available.
 // An active recommendation triggers the EV to charge with surplus energy.
 // An inactive recommendation is equivalent to no recommendation existing.
-func (c *EEBus) writeOscevLimits(evEntity spineapi.EntityRemoteInterface, current float64) {
+func (c *EEBus) oscevLimits(evEntity spineapi.EntityRemoteInterface, current float64) []ucapi.LoadLimitsPhase {
 	if !c.cem.OscEV.IsScenarioAvailableAtEntity(evEntity, eebus.OSCEVRecommendationLimit) {
-		return
+		return nil
 	}
 
 	// OSCEV requires recommendation limits to be available
 	if _, err := c.cem.OscEV.LoadControlLimits(evEntity); err != nil {
-		return
+		return nil
 	}
 
 	minLimits, maxLimits, err := limitValues(c.cem.OscEV.CurrentLimits(evEntity))
 	if err != nil {
-		return
+		return nil
 	}
 
 	numPhases := activePhases(minLimits, maxLimits)
@@ -434,11 +469,7 @@ func (c *EEBus) writeOscevLimits(evEntity spineapi.EntityRemoteInterface, curren
 		limits = append(limits, limit)
 	}
 
-	if err := eebus.Await(func(cb func(model.ResultDataType, model.MsgCounterType)) (*model.MsgCounterType, error) {
-		return c.cem.OscEV.WriteLoadControlLimits(evEntity, limits, cb)
-	}); err != nil {
-		c.log.DEBUG.Println("failed to write OSCEV limits:", err)
-	}
+	return limits
 }
 
 // MaxCurrent implements the api.Charger interface
@@ -626,8 +657,7 @@ func (c *EEBus) minMax() (minMax, error) {
 	switch comStandard, err := c.cem.EvCC.CommunicationStandard(evEntity); {
 	case err != nil:
 		return zero, eebus.WrapError(err)
-	case comStandard != model.DeviceConfigurationKeyValueStringTypeISO151182ED1 &&
-		comStandard != model.DeviceConfigurationKeyValueStringTypeISO151182ED2:
+	case !isISO15118(comStandard):
 		return zero, api.ErrNotAvailable
 	}
 
