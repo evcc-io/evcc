@@ -44,7 +44,7 @@
 /templates/definition/charger/homematic.yaml @thierolm
 /templates/definition/charger/homewizard.yaml @thierolm
 /templates/definition/charger/innogy-ebox.yaml @DerAndereAndi
-/templates/definition/charger/iobroker.yaml @kscholty
+/templates/definition/charger/iobroker.yaml @Schimi1983 @kscholty
 /templates/definition/charger/keba-modbus.yaml @VolkerK62
 /templates/definition/charger/kermi.yaml @diddip21
 /templates/definition/charger/lambda-zewotherm.yaml @Starquake @robinss04 @thecem
