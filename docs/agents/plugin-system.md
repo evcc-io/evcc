@@ -62,6 +62,28 @@ themselves, evaluated per request (`util.ReplaceFormatted`: sprig, `addDate`,
 `timeRound`). Defer `now` to request time with a raw string:
 `` {{ `{{ now | date "2006-01-02" }}` }} ``.
 
+### Curtailment
+
+`meter/measurement/curtailer.go` exposes `api.Curtailer` (percent of nominal power).
+Devices that take a percentage use `curtailpercent` (setter) and `curtailedpercent` (getter), the
+setter value is available to scripts and templates as `curtail`.
+Devices that take a power limit use `curtailpower` (setter, W) and `curtailedpower`
+(getter, W) instead of converting in the template. The reference is `nominalpower`
+(number or getter, W), which templates have to pass explicitly.
+
+- Each side takes exactly one limit key, percent or power
+- `curtail` (bool setter) is optional and switches the limit: below 100 % the limit is written
+  first, then enabled. At 100 % it is only disabled and the limit is left as is, so the getter
+  must report the disabled state, e.g. using `curtailed`. Devices that need another order use a
+  `sequence` in the limit setter instead. Without `curtail`, 100 % is written as limit
+- `curtailedpower` returns a negative value while the device limit is off, any value
+  at or above the nominal power also reads as 100 %
+- `curtailed` (bool getter) is optional: while false the state is 100 % without reading the limit
+- Without `nominalpower` the device fails to start.
+  It is read on use, use the `default` plugin to keep a rating read from the device
+- If the rating cannot be read, no power limit is written and the request is retried.
+  Disabling the limit using `curtail` needs no rating
+
 ## Param Suggestions and Discovery
 
 Template params get suggestions from services (`service:`), see the `service`

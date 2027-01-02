@@ -37,57 +37,34 @@ render: |
   curtail:
     source: sequence
     set:
-      - source: switch
-        switch:
-          - case: 100
-            set:
-              source: go
-              in:
-                - name: mode
-                  type: int
-                  config:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 57344 # Export Control Mode
-                      type: holding
-                      decode: uint16
-              out:
-                - name: out
-                  type: int
-                  config:
-                    source: modbus
-                    {{- include "modbus" . | indent 18 }}
-                    register:
-                      address: 57344 # Export Control Mode
-                      type: writesingle
-                      encoding: uint16
-              script: |
-                mode &^ 1 // clear bit 0 (export limitation), preserve other bits (e.g. indirect production limitation)
-        default:
-          source: go
-          in:
-            - name: mode
-              type: int
-              config:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 57344 # Export Control Mode
-                  type: holding
-                  decode: uint16
-          out:
-            - name: out
-              type: int
-              config:
-                source: modbus
-                {{- include "modbus" . | indent 14 }}
-                register:
-                  address: 57344 # Export Control Mode
-                  type: writesingle
-                  encoding: uint16
-          script: |
-            mode | 1 // set bit 0 (export limitation via meter), preserve other bits
+      - source: go
+        in:
+          - name: mode
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 57344 # Export Control Mode
+                type: holding
+                decode: uint16
+        out:
+          - name: out
+            type: int
+            config:
+              source: modbus
+              {{- include "modbus" . | indent 12 }}
+              register:
+                address: 57344 # Export Control Mode
+                type: writesingle
+                encoding: uint16
+        script: |
+          // bit 0 is the export limitation via meter, preserve other bits (e.g. indirect production limitation)
+          res := mode &^ 1
+          if curtail {
+            res = mode | 1
+          }
+          res
       - source: const
         value: 0 # Total
         set:
@@ -97,14 +74,14 @@ render: |
             address: 57345 # Export Control Limit Mode
             type: writesingle
             encoding: uint16
-      - source: modbus
-        {{- include "modbus" . | indent 6 }}
-        register:
-          address: 57346 # Export Control Site Limit
-          type: writemultiple
-          encoding: float32s
-        scale: {{ divf (maxf .productionnominalmax 1) 100 }} # % to W
-  curtailed:
+  curtailpower: # written before the limitation is enabled
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 57346 # Export Control Site Limit
+      type: writemultiple
+      encoding: float32s
+  curtailedpower: # site limit, -1 if export limitation is disabled
     source: go
     in:
       - name: mode
@@ -126,15 +103,11 @@ render: |
             type: holding
             decode: float32s
     script: |
-      percent := 100.0
+      res := -1.0
       if mode&1 != 0 {
-        percent = limit * 100 / {{ maxf .productionnominalmax 1 }}
+        res = limit
       }
-      p := int(percent + 0.5)
-      if p < 0 {
-        p = 0
-      }
-      if p > 100 {
-        p = 100
-      }
-      p
+      res
+  nominalpower:
+    source: const
+    value: {{ .productionnominalmax }}

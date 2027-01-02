@@ -91,6 +91,29 @@ func TestSunspecBoolGetterEnum(t *testing.T) {
 	}
 }
 
+// TestSunspecBoolSetterEnum exercises BoolSetter against a real enum16 point
+func TestSunspecBoolSetterEnum(t *testing.T) {
+	dev, _ := newSunspecTestDevice(t)
+
+	mb := &ModbusSunspec{
+		device: dev,
+		op:     modbus.SunSpecOperation{Model: model704.ModelID, Point: model704.WMaxLimPctEna},
+		scale:  1,
+	}
+
+	set, err := mb.BoolSetter("")
+	require.NoError(t, err)
+	get, err := mb.BoolGetter()
+	require.NoError(t, err)
+
+	for _, want := range []bool{true, false} {
+		require.NoError(t, set(want))
+		got, err := get()
+		require.NoError(t, err)
+		require.Equal(t, want, got)
+	}
+}
+
 // TestSunspecBoolGetterInt exercises BoolGetter against a real scaled int-like
 // point (WMaxLimPct, a uint16 with a SunSpec scale factor).
 func TestSunspecBoolGetterInt(t *testing.T) {

@@ -22,46 +22,18 @@ params:
 render: |
   type: custom
   curtail:
-    source: sequence
-    set:
-      - source: sunspec
-        {{- include "modbus" . | indent 6 }}
-        value: 704:WMaxLimPct
-      - source: switch
-        switch:
-          - case: 100 # Uncurtailed
-            set:
-              source: const
-              value: 0 # Disable active power limit
-              set:
-                source: sunspec
-                {{- include "modbus" . | indent 14 }}
-                value: 704:WMaxLimPctEna
-        default:
-          source: const
-          value: 1 # Enable active power limit
-          set:
-            source: sunspec
-            {{- include "modbus" . | indent 10 }}
-            value: 704:WMaxLimPctEna
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 704:WMaxLimPctEna
+  curtailpercent:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 704:WMaxLimPct
   curtailed:
-    source: go
-    in:
-      - name: enabled
-        type: bool
-        config:
-          source: sunspec
-          {{- include "modbus" . | indent 8 }}
-          value: 704:WMaxLimPctEna
-      - name: percent
-        type: float
-        config:
-          source: sunspec
-          {{- include "modbus" . | indent 8 }}
-          value: 704:WMaxLimPct
-    script: |
-      result := 100
-      if enabled {
-        result = int(percent)
-      }
-      result
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 704:WMaxLimPctEna
+  curtailedpercent:
+    source: sunspec
+    {{- include "modbus" . | indent 2 }}
+    value: 704:WMaxLimPct

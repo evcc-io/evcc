@@ -13,53 +13,43 @@ params:
     choice: ["tcpip"]
     id: 1
   - name: maxacpower
-    required: true
-    service: modbus/read?address=60027&type=holding&encoding=uint32&scale=1&resulttype=int&{modbus}
-render: |
-  type: custom
-  curtail:
-    source: switch
-    switch:
-      - case: 100 # No curtailment
-        set:
-          source: const
-          value: 0xFFFFFFFF # No limit
-          set:
-            source: modbus
-            {{- include "modbus" . | indent 10 }}
-            register:
-              address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-              type: writemultiple
-              encoding: uint32
     default:
       source: modbus
-      {{- include "modbus" . | indent 4 }}
       register:
-        address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-        type: writemultiple
-        encoding: uint32
-      scale: {{ divf .maxacpower 100 }} # % to W
-  curtailed: # the power limit is expressed as percent of nominal AC power
-    source: go
-    in:
-      - name: limit
-        type: int
-        config:
+        address: 60027 # Rated power, W
+        type: holding
+        decode: uint32
+render: |
+  type: custom
+  curtail: # the limit is active once written, disabling writes "no limit"
+    source: ifelse
+    if:
+      source: sequence # nothing to enable
+    else:
+      source: convert
+      convert: bool2int
+      set:
+        source: const
+        value: 0xFFFFFFFF # No limit
+        set:
           source: modbus
           {{- include "modbus" . | indent 8 }}
           register:
             address: 60322 # Photovoltaic Maximum Power (kW * 1000)
-            type: holding
-            decode: uint32
-      - name: maxacpower
-        type: int
-        config:
-          source: const
-          value: {{ .maxacpower }}
-    script: |
-      percent := 100
-      if limit != 0xFFFFFFFF && maxacpower > 0 {
-        // round, the watt conversion does not reproduce the written percent exactly
-        percent = (limit*100 + maxacpower/2) / maxacpower
-      }
-      percent
+            type: writemultiple
+            encoding: uint32
+  curtailpower:
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+      type: writemultiple
+      encoding: uint32
+  curtailedpower: # 0xFFFFFFFF (no limit) is above nominal power, i.e. uncurtailed
+    source: modbus
+    {{- include "modbus" . | indent 2 }}
+    register:
+      address: 60322 # Photovoltaic Maximum Power (kW * 1000)
+      type: holding
+      decode: uint32
+  nominalpower: {{ .maxacpower:default }}
