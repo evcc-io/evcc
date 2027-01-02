@@ -9,6 +9,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -56,7 +57,7 @@ type Client struct {
 	router   *paho.StandardRouter
 	broker   string
 	Qos      byte
-	listener map[string][]func(string)
+	listener map[string][]*func(string) // topics without listeners keep an empty entry
 	inflight *semaphore.Weighted
 
 	connMu     sync.Mutex
@@ -90,7 +91,7 @@ func NewClient(log *util.Logger, broker, user, password, clientID string, qos by
 		router:   paho.NewStandardRouter(),
 		broker:   u.String(),
 		Qos:      qos,
-		listener: make(map[string][]func(string)),
+		listener: make(map[string][]*func(string)),
 		inflight: semaphore.NewWeighted(parallelInflightLimit),
 	}
 
@@ -332,8 +333,10 @@ func (m *Client) ConnectionHandler(_ *autopaho.ConnectionManager, _ *paho.Connac
 
 	m.mux.Lock()
 	topics := make([]string, 0, len(m.listener))
-	for topic := range m.listener {
-		topics = append(topics, topic)
+	for topic, listeners := range m.listener {
+		if len(listeners) > 0 {
+			topics = append(topics, topic)
+		}
 	}
 	m.mux.Unlock()
 
@@ -461,15 +464,17 @@ func (m *Client) Publish(topic string, retained bool, payload string) {
 	}()
 }
 
-// Listen attaches listener to slice of listeners for given topic
-func (m *Client) Listen(topic string, callback func(string)) error {
+// Listen attaches listener to slice of listeners for given topic until ctx is done
+func (m *Client) Listen(ctx context.Context, topic string, callback func(string)) error {
 	m.mux.Lock()
-	first := len(m.listener[topic]) == 0
-	m.listener[topic] = append(m.listener[topic], callback)
+	_, registered := m.listener[topic]
+	m.listener[topic] = append(m.listener[topic], &callback)
 	m.mux.Unlock()
 
+	context.AfterFunc(ctx, func() { m.unlisten(topic, &callback) })
+
 	// registered outside the lock, the router holds its own lock while running handlers
-	if first {
+	if !registered {
 		m.router.RegisterHandler(topic, m.handler(topic))
 	}
 
@@ -480,10 +485,41 @@ func (m *Client) Listen(topic string, callback func(string)) error {
 	return nil
 }
 
+// unlisten removes the callback and unsubscribes a topic without listeners
+func (m *Client) unlisten(topic string, callback *func(string)) {
+	m.mux.Lock()
+	// copy, since handler may still iterate the current slice
+	m.listener[topic] = slices.DeleteFunc(slices.Clone(m.listener[topic]), func(cb *func(string)) bool { return cb == callback })
+	unused := len(m.listener[topic]) == 0
+	m.mux.Unlock()
+
+	if !unused {
+		return
+	}
+
+	ctx, cancel := timeout()
+	defer cancel()
+
+	if _, err := m.client.Unsubscribe(ctx, &paho.Unsubscribe{Topics: []string{topic}}); err != nil && !connectionLost(err) {
+		m.log.DEBUG.Printf("unsubscribe %s: %v", topic, err)
+	}
+
+	// a listener added meanwhile may have subscribed before the unsubscribe
+	m.mux.Lock()
+	unused = len(m.listener[topic]) == 0
+	m.mux.Unlock()
+
+	if !unused {
+		if err := m.subscribe(topic); err != nil && !connectionLost(err) {
+			m.log.ERROR.Printf("subscribe %s: %v", topic, err)
+		}
+	}
+}
+
 // ListenSetter creates a /set listener that resets the payload after handling
 func (m *Client) ListenSetter(topic string, callback func(string) error) error {
 	topic += "/set"
-	err := m.Listen(topic, func(payload string) {
+	err := m.Listen(context.Background(), topic, func(payload string) {
 		if err := callback(payload); err != nil {
 			m.log.ERROR.Printf("set %s: %v", topic, err)
 		}
@@ -514,7 +550,7 @@ func (m *Client) handler(topic string) paho.MessageHandler {
 			m.mux.Unlock()
 
 			for _, cb := range callbacks {
-				cb(payload)
+				(*cb)(payload)
 			}
 		}
 	}

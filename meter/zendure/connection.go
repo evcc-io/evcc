@@ -59,7 +59,7 @@ func NewConnection(ctx context.Context, region, account, serial string, timeout 
 	}
 
 	topic := res.Data.AppKey + "/#"
-	if err := client.Listen(topic, conn.handler); err != nil {
+	if err := client.Listen(context.Background(), topic, conn.handler); err != nil {
 		_ = client.Close()
 		return nil, err
 	}
