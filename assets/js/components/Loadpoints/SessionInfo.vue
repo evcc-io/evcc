@@ -53,7 +53,7 @@ interface Option {
 	available: boolean;
 }
 
-type OptionExtras = Partial<Pick<Option, "valueSm" | "available">>;
+type OptionExtras = Partial<Pick<Option, "name" | "valueSm" | "available">>;
 
 export default defineComponent({
 	name: "LoadpointSessionInfo",
@@ -89,10 +89,10 @@ export default defineComponent({
 			const option = (
 				key: SessionInfoKey,
 				value: string,
-				{ valueSm, available = true }: OptionExtras = {}
+				{ name, valueSm, available = true }: OptionExtras = {}
 			): Option => {
-				const name = this.$t(`main.loadpoint.${key}`);
-				return { key, name, label: name, value, valueSm, group, available };
+				const label = name ?? this.$t(`main.loadpoint.${key}`);
+				return { key, name: label, label, value, valueSm, group, available };
 			};
 			const remaining = this.chargeRemainingDurationInterpolated > 0;
 			const priced = this.tariffGrid !== undefined;
@@ -103,7 +103,9 @@ export default defineComponent({
 				}),
 				option("finished", this.fmtHourMinute(this.finishTime), { available: remaining }),
 				option("duration", this.fmtDuration(this.chargeDurationInterpolated)),
-				option("solar", this.fmtPercentage(this.sessionAutarky * 100, 1)),
+				option("solar", this.fmtPercentage(this.sessionAutarky * 100, 1), {
+					name: this.$t("sessions.autarky"),
+				}),
 				option("avgPrice", this.fmtAvgPrice(this.sessionPricePerKWh), {
 					valueSm: this.fmtAvgPriceShort(this.sessionPricePerKWh),
 					available: priced,

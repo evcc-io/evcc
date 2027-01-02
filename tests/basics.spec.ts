@@ -48,8 +48,8 @@ test.describe("session info", async () => {
       .getByTestId("sessionInfoSelect")
       .first()
       .getByRole("combobox")
-      .selectOption({ label: "Solar" });
-    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Solar");
+      .selectOption({ label: "Self-sufficiency" });
+    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Self-sufficiency");
     // by click on value
     await page.getByTestId("sessionInfoValue").first().click();
     await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Charged (24h)");
@@ -60,16 +60,16 @@ test.describe("session info", async () => {
       .getByTestId("sessionInfoSelect")
       .first()
       .getByRole("combobox")
-      .selectOption({ label: "Solar" });
-    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Solar");
+      .selectOption({ label: "Self-sufficiency" });
+    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Self-sufficiency");
     await page.reload();
-    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Solar");
+    await expect(page.getByTestId("sessionInfoLabel").first()).toContainText("Self-sufficiency");
   });
   test("period groups", async ({ page }) => {
     // session, 24h and 7d groups; the collapsed select hides its groups
     const select = page.getByTestId("sessionInfoSelect").first().getByRole("combobox");
     await expect(select.getByRole("group", { includeHidden: true })).toHaveCount(3);
-    await expect(select.getByRole("option", { name: "Solar" })).toHaveCount(3);
+    await expect(select.getByRole("option", { name: "Solar" })).toHaveCount(2);
     await expect(select.getByRole("option", { name: "Charged" })).toHaveCount(2);
 
     await select.selectOption("last7dEnergy");
