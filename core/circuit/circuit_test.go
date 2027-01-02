@@ -151,32 +151,34 @@ func TestHEMSConsumptionClamp(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		maxPower  float64
-		hemsLimit float64
+		hemsLimit *float64 // nil = not dimmed
 		peakLimit float64
 		request   float64
 		want      float64
 	}{
-		{"no hems, no max", 0, 0, 0, 9000, 9000},
-		{"no hems, max set", 5000, 0, 0, 9000, 5000},
-		{"hems below max", 5000, 4200, 0, 9000, 4200},
-		{"hems above max", 5000, 9000, 0, 9000, 5000},
-		{"hems but no user max", 0, 4200, 0, 9000, 4200},
-		{"peak below max", 5000, 0, 3000, 9000, 3000},
-		{"peak above max", 5000, 0, 7000, 9000, 5000},
-		{"peak but no user max", 0, 0, 3000, 9000, 3000},
-		{"peak below hems", 5000, 4200, 3000, 9000, 3000},
-		{"hems below peak", 5000, 4200, 4500, 9000, 4200},
+		{"not dimmed, no max", 0, nil, 0, 9000, 9000},
+		{"not dimmed, max set", 5000, nil, 0, 9000, 5000},
+		{"negative dynamic max", -1000, nil, 0, 9000, 0},
+		{"hems below max", 5000, new(4200.0), 0, 9000, 4200},
+		{"hems above max", 5000, new(9000.0), 0, 9000, 5000},
+		{"hems but no user max", 0, new(4200.0), 0, 9000, 4200},
+		{"hems 0W", 5000, new(0.0), 0, 9000, 0},
+		{"hems 0W but no user max", 0, new(0.0), 0, 9000, 0},
+		{"peak below max", 5000, nil, 3000, 9000, 3000},
+		{"peak above max", 5000, nil, 7000, 9000, 5000},
+		{"peak but no user max", 0, nil, 3000, 9000, 3000},
+		{"peak below hems", 5000, new(4200.0), 3000, 9000, 3000},
+		{"hems below peak", 5000, new(4200.0), 4500, 9000, 4200},
+		{"hems 0W below peak", 5000, new(0.0), 3000, 9000, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, err := New(log, "root", 0, tc.maxPower, nil, 0)
 			require.NoError(t, err)
 
-			if tc.hemsLimit > 0 {
-				ctrl := gomock.NewController(t)
-				hems := api.NewMockHEMS(ctrl)
-				hems.EXPECT().MaxConsumptionPower().Return(&tc.hemsLimit).AnyTimes()
-				c.hems = hems
-			}
+			hems := api.NewMockHEMS(gomock.NewController(t))
+			hems.EXPECT().MaxConsumptionPower().Return(tc.hemsLimit).AnyTimes()
+			c.SetHEMS(hems)
+
 			if tc.peakLimit > 0 {
 				ctrl := gomock.NewController(t)
 				peak := api.NewMockConsumptionLimiter(ctrl)
@@ -201,7 +203,7 @@ func TestCircuitSlotBudget(t *testing.T) {
 	slot.EXPECT().MaxConsumptionPower().Return(new(6000.0)).AnyTimes()
 	c.SetPeakLimiter(peak, slot)
 
-	assert.Equal(t, 8000.0, c.EffectiveMaxPower())
+	assert.Equal(t, new(8000.0), c.EffectiveMaxPower())
 	assert.Equal(t, 6000.0, c.ValidatePower(0, 9000))
 }
 

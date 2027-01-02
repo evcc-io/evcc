@@ -240,7 +240,7 @@ func TestUnreadable(t *testing.T) {
 
 			w3.err, w4.err = nil, nil
 			require.NoError(t, run(fnn))
-			assert.Equal(t, new(0.0), fnn.MaxConsumptionPower())
+			assert.Nil(t, fnn.MaxConsumptionPower())
 			assert.Equal(t, percent, fnn.CurtailedPercent())
 		})
 	}

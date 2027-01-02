@@ -52,7 +52,7 @@ func TestRemoteLimitsWithInvalidSign(t *testing.T) {
 
 	lpc.EXPECT().FailsafeConsumptionActivePowerLimit().Return(-1000, true, nil).Once()
 	c.updateFailsafeConsumptionActivePowerLimit()
-	assert.Equal(t, testFailsafeConsumption, c.failsafeConsumptionLimit)
+	assert.Equal(t, testFailsafeConsumption, *c.failsafeConsumptionLimit)
 
 	lpp.EXPECT().FailsafeProductionActivePowerLimit().Return(-1000, true, nil).Once()
 	c.updateFailsafeProductionActivePowerLimit()
@@ -134,4 +134,23 @@ func TestApproveDeviceConfigurations(t *testing.T) {
 			approve(t, c, tc.expected)
 		})
 	}
+}
+
+// TestFailsafe_WrittenZeroConsumptionLimit: a 0W failsafe limit written by the Energy Guard
+// applies as active limit in failsafe ([LPC-TS-038] FCAPL_01, CSConnection_008)
+func TestFailsafe_WrittenZeroConsumptionLimit(t *testing.T) {
+	lpc := mocks.NewCsLPCInterface(t)
+	c := newTestEEBus(t)
+	c.cs = &eebus.ControllableSystem{CsLPCInterface: lpc}
+
+	lpc.EXPECT().FailsafeConsumptionActivePowerLimit().Return(0, true, nil).Once()
+	c.updateFailsafeConsumptionActivePowerLimit()
+
+	// heartbeat never set: enters failsafe
+	require.NoError(t, c.run())
+	require.Equal(t, StatusFailsafe, c.status())
+
+	power := c.MaxConsumptionPower()
+	require.NotNil(t, power, "written 0W failsafe limit reads as not limited")
+	assert.Equal(t, 0.0, *power)
 }

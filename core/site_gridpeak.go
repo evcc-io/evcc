@@ -117,5 +117,8 @@ func (site *Site) getGridPeakLimit() float64 {
 type gridPeakLimiter func() float64
 
 func (f gridPeakLimiter) MaxConsumptionPower() *float64 {
-	return new(f())
+	if limit := f(); limit > 0 {
+		return &limit
+	}
+	return nil
 }

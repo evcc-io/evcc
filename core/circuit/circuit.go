@@ -204,10 +204,9 @@ func (c *Circuit) GetMaxPower() float64 {
 	return c.maxPower
 }
 
-// EffectiveMaxPower returns the configured max power clamped by the HEMS
-// consumption limit and the grid import peak target. Only the root circuit
-// applies these clamps; non-root callers walk up the parent chain via ValidatePower.
-func (c *Circuit) EffectiveMaxPower() float64 {
+// EffectiveMaxPower returns the max power clamped by HEMS limit and grid peak target, nil if unlimited.
+// Only the root circuit applies these clamps; non-root callers walk up the parent chain via ValidatePower.
+func (c *Circuit) EffectiveMaxPower() *float64 {
 	c.mu.RLock()
 	limiters := []api.ConsumptionLimiter{c.hems, c.peak}
 	c.mu.RUnlock()
@@ -217,7 +216,7 @@ func (c *Circuit) EffectiveMaxPower() float64 {
 
 // validateMaxPower returns the effective max power further capped by the running slot's budget.
 // The budget only applies to load management, planning keeps the steady EffectiveMaxPower.
-func (c *Circuit) validateMaxPower() float64 {
+func (c *Circuit) validateMaxPower() *float64 {
 	c.mu.RLock()
 	limiters := []api.ConsumptionLimiter{c.hems, c.peak, c.slot}
 	c.mu.RUnlock()
@@ -225,17 +224,21 @@ func (c *Circuit) validateMaxPower() float64 {
 	return c.limitedMaxPower(limiters)
 }
 
-// limitedMaxPower returns the configured max power clamped by the limiters
-func (c *Circuit) limitedMaxPower(limiters []api.ConsumptionLimiter) float64 {
-	res := c.GetMaxPower()
+// limitedMaxPower returns the configured max power clamped by the limiters, nil if unlimited
+func (c *Circuit) limitedMaxPower(limiters []api.ConsumptionLimiter) *float64 {
+	var res *float64
 
-	// unconfigured max power or limit means unlimited
+	// unconfigured max power means unlimited
+	if maxPower := c.GetMaxPower(); maxPower != 0 {
+		res = &maxPower
+	}
+
 	for _, l := range limiters {
 		if l == nil {
 			continue
 		}
-		if limit := l.MaxConsumptionPower(); limit != nil && *limit > 0 && (res <= 0 || *limit < res) {
-			res = *limit
+		if limit := l.MaxConsumptionPower(); limit != nil && (res == nil || *limit < *res) {
+			res = limit
 		}
 	}
 
@@ -400,7 +403,8 @@ func (c *Circuit) GetMaxPhaseCurrent() float64 {
 
 // ValidatePower validates power request
 func (c *Circuit) ValidatePower(old, new float64) float64 {
-	if maxPower := c.validateMaxPower(); maxPower != 0 {
+	if limit := c.validateMaxPower(); limit != nil {
+		maxPower := *limit
 		delta := max(0, new-old)
 		potential := maxPower - c.power
 

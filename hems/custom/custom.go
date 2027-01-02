@@ -144,7 +144,7 @@ func (c *Custom) runDim() error {
 		return err
 	}
 
-	if limit < 0 {
+	if limit < 0 || math.IsNaN(limit) {
 		return fmt.Errorf("invalid consumption limit: %.0fW", limit)
 	}
 
@@ -214,10 +214,26 @@ func (c *Custom) CurtailedPercent() *int {
 	return c.productionPercent
 }
 
+// Dimmed implements api.HEMS.
+func (c *Custom) Dimmed() *bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.consumptionLimit == nil {
+		return nil
+	}
+
+	return new(*c.consumptionLimit > 0)
+}
+
 // MaxConsumptionPower implements api.HEMS, returning the active wattage cap.
 func (c *Custom) MaxConsumptionPower() *float64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	if c.consumptionLimit == nil || *c.consumptionLimit == 0 {
+		return nil
+	}
 
 	return c.consumptionLimit
 }

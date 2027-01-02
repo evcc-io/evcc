@@ -2,6 +2,7 @@ package custom
 
 import (
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/evcc-io/evcc/core/site"
@@ -22,6 +23,7 @@ func (s *stubSite) GetGridPower() float64 { return 0 }
 // makes no curtailment statement while dimming to the configured limit.
 func TestConsumptionOnly(t *testing.T) {
 	c := &Custom{
+		site:                &stubSite{},
 		maxConsumptionPower: func() (float64, error) { return 0, nil },
 	}
 
@@ -29,16 +31,13 @@ func TestConsumptionOnly(t *testing.T) {
 	assert.Nil(t, c.MaxProductionPower())
 	assert.Nil(t, hems.Curtailed(c))
 
-	c.setConsumptionLimit(0)
-	assert.Equal(t, new(0.0), c.MaxConsumptionPower())
-	assert.Equal(t, new(false), hems.Dimmed(c))
-
 	c.setConsumptionLimit(1e3)
 	assert.Equal(t, new(1e3), c.MaxConsumptionPower())
 	assert.Equal(t, new(true), hems.Dimmed(c))
 
-	c.setConsumptionLimit(0)
-	assert.Equal(t, new(0.0), c.MaxConsumptionPower())
+	// plugin returning 0 means not limited
+	require.NoError(t, c.runDim())
+	assert.Nil(t, c.MaxConsumptionPower())
 	assert.Equal(t, new(false), hems.Dimmed(c))
 }
 
@@ -68,14 +67,17 @@ func TestCurtailmentOnly(t *testing.T) {
 // the previous limits retained.
 func TestInvalidPluginValues(t *testing.T) {
 	c := &Custom{
-		maxConsumptionPower: func() (float64, error) { return -1, nil },
-		curtailedPercent:    func() (int64, error) { return 101, nil },
-		consumptionLimit:    new(0.0),
-		productionPercent:   new(100),
+		curtailedPercent:  func() (int64, error) { return 101, nil },
+		consumptionLimit:  new(0.0),
+		productionPercent: new(100),
 	}
 
-	assert.Error(t, c.runDim())
-	assert.Equal(t, new(0.0), c.MaxConsumptionPower())
+	for _, limit := range []float64{-1, math.NaN()} {
+		c.maxConsumptionPower = func() (float64, error) { return limit, nil }
+		assert.Error(t, c.runDim())
+		assert.Equal(t, new(false), hems.Dimmed(c))
+		assert.Nil(t, c.MaxConsumptionPower())
+	}
 
 	assert.Error(t, c.runCurtail())
 	assert.Equal(t, new(100), c.CurtailedPercent())
