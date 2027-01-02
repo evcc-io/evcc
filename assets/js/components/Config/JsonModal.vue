@@ -88,6 +88,7 @@ type FormValues = object | string;
 interface JsonModalData {
 	saving: boolean;
 	removing: boolean;
+	openGeneration: number;
 	error: string;
 	values: FormValues;
 	serverValues: FormValues;
@@ -124,6 +125,7 @@ export default defineComponent({
 		return {
 			saving: false,
 			removing: false,
+			openGeneration: 0,
 			error: "",
 			values: this.storeValuesInArray ? [] : {},
 			serverValues: this.storeValuesInArray ? [] : {},
@@ -140,12 +142,12 @@ export default defineComponent({
 	methods: {
 		reset() {
 			this.saving = false;
-			this.removing = false;
 			this.error = "";
 			this.values = "";
 			this.serverValues = "";
 		},
 		async open() {
+			this.openGeneration++;
 			this.$emit("open");
 			this.reset();
 			await this.load();
@@ -199,9 +201,10 @@ export default defineComponent({
 			this.saving = false;
 		},
 		async remove() {
-			if (this.confirmRemove && !window.confirm(this.confirmRemove)) {
+			if (this.removing || (this.confirmRemove && !window.confirm(this.confirmRemove))) {
 				return;
 			}
+			const generation = this.openGeneration;
 			this.removing = true;
 			this.error = "";
 			try {
@@ -210,15 +213,18 @@ export default defineComponent({
 				});
 				if (res.status === 200) {
 					this.$emit("changed");
-					this.modal?.close();
+					if (generation === this.openGeneration) {
+						this.modal?.close();
+					}
 				}
-				if (res.status === 400) {
+				if (res.status === 400 && generation === this.openGeneration) {
 					this.error = res.data.error;
 				}
 			} catch (e) {
 				console.error(e);
+			} finally {
+				this.removing = false;
 			}
-			this.removing = false;
 		},
 		trimValues(values: FormValues): FormValues {
 			if (Array.isArray(values)) {
