@@ -80,6 +80,7 @@ func TestUnreadableOnStart(t *testing.T) {
 	require.NoError(t, c.run())
 	assert.Zero(t, c.smartgridID)
 	assert.Equal(t, new(false), hems.Dimmed(c))
+	assert.Nil(t, c.MaxConsumptionPower())
 	assert.Equal(t, []bool{true, false}, passthrough)
 }
 

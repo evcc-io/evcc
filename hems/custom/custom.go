@@ -144,7 +144,7 @@ func (c *Custom) runDim() error {
 		return err
 	}
 
-	if limit < 0 {
+	if limit < 0 || math.IsNaN(limit) {
 		return fmt.Errorf("invalid consumption limit: %.0fW", limit)
 	}
 
