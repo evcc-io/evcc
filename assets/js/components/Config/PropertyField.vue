@@ -3,7 +3,7 @@
 		<div
 			v-for="{ key } in selectOptions"
 			v-show="key === value || selectMode"
-			:key="key"
+			:key="key ?? undefined"
 			class="me-2 mb-2"
 		>
 			<input
@@ -21,7 +21,7 @@
 				:class="key === value ? 'active' : ''"
 				:for="`icon_${key}`"
 			>
-				<VehicleIcon v-if="key" :name="key" />
+				<VehicleIcon v-if="key" :name="key as string" />
 				<shopicon-regular-minus v-else></shopicon-regular-minus>
 			</label>
 		</div>
@@ -34,7 +34,7 @@
 	<SelectGroup
 		v-else-if="boolean"
 		:id="id"
-		v-model="value"
+		v-model="value as boolean"
 		class="w-50"
 		equal-width
 		transparent
@@ -70,7 +70,7 @@
 	<textarea
 		v-else-if="textarea"
 		:id="id"
-		v-model="value"
+		v-model="value as string"
 		class="form-control"
 		:class="inputClasses"
 		:type="inputType"
@@ -81,10 +81,10 @@
 	/>
 	<PropertyDeviceField
 		v-else-if="device"
-		:id="id"
-		v-model="value"
-		:property="property"
-		:device-class="deviceClass"
+		:id="id as string"
+		v-model="value as string"
+		:property="property as string"
+		:device-class="deviceClass as DeviceType"
 		:usage="usage"
 		:has-device-error="hasDeviceError"
 		:required="required"
@@ -92,15 +92,15 @@
 	<PropertyZonesField
 		v-else-if="zones"
 		:id="id"
-		v-model="value"
+		v-model="value as Zone[]"
 		:currency="currency"
 		:valueLabel="zonesValueLabel"
 	/>
 	<Combobox
 		v-else-if="combobox"
-		:id="id"
-		v-model="value"
-		:options="serviceValues"
+		:id="id as string"
+		v-model="value as string"
+		:options="serviceValues as ServiceOption[]"
 		:placeholder="effectivePlaceholder"
 		:required="required"
 		:pattern="patternRegex"
@@ -121,12 +121,12 @@
 				:required="required"
 				:pattern="patternRegex"
 				:title="patternTitle"
-				:aria-describedby="unitValue ? id + '_unit' : null"
+				:aria-describedby="unitValue ? id + '_unit' : undefined"
 				:class="`${datalistId && serviceValues.length > 0 ? 'form-select' : 'form-control'} ${showClearButton ? 'has-clear-button' : ''} ${invalid ? 'is-invalid' : ''} ${endAlign ? 'text-end' : ''}`"
 				:style="
 					unitValue ? 'border-top-right-radius: 0; border-bottom-right-radius: 0' : null
 				"
-				:autocomplete="masked || datalistId ? 'off' : null"
+				:autocomplete="masked || datalistId ? 'off' : undefined"
 				:disabled="disabled"
 				@change="onFieldChange"
 				@input="onFieldInput"
@@ -140,7 +140,7 @@
 				@click="value = ''"
 			></button>
 			<datalist v-if="showDatalist" :id="datalistId">
-				<option v-for="v in serviceValues" :key="v" :value="v">
+				<option v-for="v in serviceValues as string[]" :key="v" :value="v">
 					{{ v }}
 				</option>
 			</datalist>
@@ -170,8 +170,16 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent, type PropType } from "vue";
 import "@h2d2/shopicons/es/regular/minus";
+import {
+	CURRENCY,
+	type DeviceType,
+	type ServiceOption,
+	type ServiceValue,
+	type Zone,
+} from "@/types/evcc";
 import VehicleIcon from "../VehicleIcon";
 import SelectGroup from "../Helper/SelectGroup.vue";
 import CustomSelect from "../Helper/CustomSelect.vue";
@@ -188,7 +196,21 @@ import parseGoDuration, {
 
 const NS_PER_SECOND = 1000000000;
 
-export default {
+type ChoiceValue = string | number;
+
+export type FieldValue = ChoiceValue | boolean | object | null | undefined;
+
+interface ChoiceOption {
+	key?: ChoiceValue | null;
+	name: ChoiceValue | null;
+}
+
+export interface FieldPattern {
+	Regex?: string;
+	Examples?: string[];
+}
+
+export default defineComponent({
 	name: "PropertyField",
 	components: {
 		VehicleIcon,
@@ -214,43 +236,47 @@ export default {
 		required: Boolean,
 		invalid: Boolean,
 		disabled: Boolean,
-		pattern: { type: Object, default: () => ({}) },
-		choice: { type: Array, default: () => [] },
-		deviceClass: String,
+		pattern: { type: Object as PropType<FieldPattern>, default: () => ({}) },
+		choice: { type: Array as PropType<ChoiceValue[] | ChoiceOption[]>, default: () => [] },
+		deviceClass: String as PropType<DeviceType>,
 		usage: String,
-		hasDeviceError: { type: Function, default: () => false },
-		modelValue: [String, Number, Boolean, Object],
+		hasDeviceError: {
+			type: Function as PropType<(type: DeviceType, name: string) => boolean>,
+			default: () => false,
+		},
+		modelValue: [String, Number, Boolean, Object] as PropType<FieldValue>,
 		label: String,
-		serviceValues: { type: Array, default: () => [] },
+		serviceValues: { type: Array as PropType<ServiceValue[]>, default: () => [] },
 		serviceLoading: Boolean,
-		currency: { type: String, default: "EUR" },
+		currency: { type: String as PropType<CURRENCY>, default: CURRENCY.EUR },
 		rows: { type: Number },
 	},
 	emits: ["update:modelValue"],
 	data: () => {
-		return { selectMode: false, unitOverride: null };
+		return { selectMode: false, unitOverride: null as string | null };
 	},
 	watch: {
 		combobox() {
 			// arriving suggestions replace the input element, keep focus
-			if (document.activeElement?.id !== this.id) return;
-			this.$nextTick(() => document.getElementById(this.id)?.focus());
+			const { id } = this;
+			if (!id || document.activeElement?.id !== id) return;
+			this.$nextTick(() => document.getElementById(id)?.focus());
 		},
 	},
 	computed: {
 		patternRegex() {
-			return this.pattern.Regex || null;
+			return this.pattern.Regex || undefined;
 		},
 		patternTitle() {
 			const examples = this.pattern.Examples || [];
-			if (!examples.length) return null;
+			if (!examples.length) return undefined;
 			return examples.join(", ");
 		},
 		combobox() {
 			return typeof this.serviceValues[0] === "object";
 		},
 		datalistId() {
-			return this.serviceValues.length > 0 ? `${this.id}-datalist` : null;
+			return this.serviceValues.length > 0 ? `${this.id}-datalist` : undefined;
 		},
 		showDatalist() {
 			if (!this.datalistId) return false;
@@ -276,7 +302,7 @@ export default {
 			if (this.masked) {
 				return "password";
 			}
-			if (["Int", "Float", "Duration", "PricePerKWh"].includes(this.type)) {
+			if (this.endAlign) {
 				return "number";
 			}
 			return "text";
@@ -285,7 +311,7 @@ export default {
 			if (this.size) {
 				return this.size;
 			}
-			if (["Int", "Float", "Duration", "PricePerKWh", "ChargeModes"].includes(this.type)) {
+			if (this.endAlign || this.chargeModes) {
 				return "w-50 w-min-200";
 			}
 			return "";
@@ -301,17 +327,17 @@ export default {
 			return result;
 		},
 		endAlign() {
-			return ["Int", "Float", "Duration", "PricePerKWh"].includes(this.type);
+			return ["Int", "Float", "Duration", "PricePerKWh"].includes(this.type ?? "");
 		},
 		step() {
 			if (this.type === "Float" || this.type === "Duration" || this.type === "PricePerKWh") {
 				return "any";
 			}
-			return null;
+			return undefined;
 		},
 		unitValue() {
 			if (this.type === "Duration") {
-				return this.fmtDurationUnit(this.value, this.durationUnit);
+				return this.fmtDurationUnit(Number(this.value), this.durationUnit);
 			}
 			if (this.pricePerKWh) {
 				return this.pricePerKWhUnit(this.currency);
@@ -329,21 +355,21 @@ export default {
 			return this.property === "icon";
 		},
 		token() {
-			return ["accessToken", "refreshToken"].includes(this.property);
+			return ["accessToken", "refreshToken"].includes(this.property ?? "");
 		},
 		textarea() {
 			return (
 				this.rows ||
 				this.array ||
 				this.token ||
-				["identifiers", "formula"].includes(this.property)
+				["identifiers", "formula"].includes(this.property ?? "")
 			);
 		},
 		textareaRows() {
 			if (this.rows) return this.rows;
 			const autoGrow = this.property === "formula";
 			if (autoGrow) {
-				const lines = (this.value ?? "").split("\n").length;
+				const lines = String(this.value ?? "").split("\n").length;
 				return Math.max(1, lines);
 			}
 			return 4;
@@ -386,10 +412,10 @@ export default {
 		unitOptions() {
 			return durationUnits.map((value) => ({
 				value,
-				name: this.fmtDurationUnit(2, value),
+				name: this.fmtDurationUnit(2, value) ?? value,
 			}));
 		},
-		selectOptions() {
+		selectOptions(): ChoiceOption[] {
 			if (this.chargeModes) {
 				return [
 					{ key: "off", name: this.$t("main.mode.off") },
@@ -399,10 +425,10 @@ export default {
 			}
 			// If the valid values are already in the correct format, return them
 			if (typeof this.choice[0] === "object") {
-				return this.choice;
+				return this.choice as ChoiceOption[];
 			}
 
-			let values = [...this.choice];
+			let values = [...(this.choice as ChoiceValue[])];
 
 			if (this.icons && !this.required) {
 				values = ["", ...values];
@@ -420,21 +446,21 @@ export default {
 			return String(this.toDisplayValue(this.defaultValue));
 		},
 		value: {
-			get() {
+			get(): FieldValue {
 				if (this.select && this.modelValue == null) {
 					return "";
 				}
 				return this.toDisplayValue(this.modelValue);
 			},
-			set(value) {
+			set(value: FieldValue) {
 				let newValue = value;
 
 				if (this.scale) {
-					newValue = value / this.scale;
+					newValue = Number(value) / this.scale;
 				}
 
 				if (this.array) {
-					newValue = value ? value.split("\n") : [];
+					newValue = value ? String(value).split("\n") : [];
 				}
 
 				if (this.type === "Duration" && typeof newValue === "number") {
@@ -444,7 +470,7 @@ export default {
 				}
 
 				if (this.pricePerKWh) {
-					newValue = value / this.pricePerKWhDisplayFactor(this.currency);
+					newValue = Number(value) / this.pricePerKWhDisplayFactor(this.currency);
 				}
 
 				// pasted tokens may carry line breaks
@@ -457,9 +483,9 @@ export default {
 		},
 	},
 	methods: {
-		toDisplayValue(raw) {
+		toDisplayValue(raw: FieldValue): FieldValue {
 			if (this.scale) {
-				return raw * this.scale;
+				return Number(raw) * this.scale;
 			}
 
 			if (this.boolean) {
@@ -479,38 +505,39 @@ export default {
 			}
 
 			if (this.pricePerKWh) {
-				const value = raw * this.pricePerKWhDisplayFactor(this.currency);
+				const value = Number(raw) * this.pricePerKWhDisplayFactor(this.currency);
 				// Round to 6 decimals to eliminate floating-point errors
 				return Math.round(value * 1e6) / 1e6;
 			}
 
 			return raw;
 		},
-		coerceValue(val) {
+		coerceValue(val: string) {
 			if (this.inputType === "number") {
 				return val === "" ? "" : Number(val);
 			}
 			return val;
 		},
-		onUnitChange(e) {
+		onUnitChange(e: Event) {
 			// read display value before override changes the getter's unit
 			const num = this.value;
-			this.unitOverride = e.target.value;
+			this.unitOverride = (e.target as HTMLSelectElement).value;
 			if (typeof num === "number") {
 				this.$emit("update:modelValue", toGoDuration(num, this.unitOverride));
 			}
 		},
-		onFieldChange(e) {
+		onFieldChange(e: Event) {
+			const input = e.target as HTMLInputElement;
 			// unparsable input (e.g. locale decimal separator mismatch)
-			if (e.target.validity?.badInput) return;
-			this.value = this.coerceValue(e.target.value);
+			if (input.validity.badInput) return;
+			this.value = this.coerceValue(input.value);
 		},
-		onFieldInput(e) {
+		onFieldInput(e: Event) {
 			if (!this.useLazyBinding) {
-				this.value = this.coerceValue(e.target.value);
+				this.value = this.coerceValue((e.target as HTMLInputElement).value);
 			}
 		},
-		getOptionName(value) {
+		getOptionName(value: ChoiceValue) {
 			const translationKey = `config.options.${this.property}.${value || "none"}`;
 			return this.$te(translationKey) ? this.$t(translationKey) : value;
 		},
@@ -520,7 +547,7 @@ export default {
 			});
 		},
 	},
-};
+});
 </script>
 
 <style scoped>

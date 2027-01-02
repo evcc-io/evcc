@@ -42,11 +42,12 @@
 	</div>
 </template>
 
-<script>
+<script lang="ts">
+import { defineComponent } from "vue";
 import { docsPrefix } from "@/i18n";
 import Markdown from "./Markdown.vue";
 
-export default {
+export default defineComponent({
 	name: "FormRow",
 	components: { Markdown },
 	props: {
@@ -68,7 +69,7 @@ export default {
 			return this.docsLink ? `${docsPrefix()}${this.docsLink}` : null;
 		},
 	},
-};
+});
 </script>
 <style scoped>
 .form-row {
