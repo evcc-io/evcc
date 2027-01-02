@@ -327,7 +327,7 @@
 /templates/definition/tariff/amber.yaml @FrankvdAa @ross-w
 /templates/definition/tariff/api-akkudoktor-de.yaml @Glopix @RenatusRo
 /templates/definition/tariff/bkw.yaml @saimonsez
-/templates/definition/tariff/ckw.yaml @spasdev
+/templates/definition/tariff/ckw.yaml @fe0ix @spasdev
 /templates/definition/tariff/demo-co2-forecast.yaml @Maschga @terrorobe @tilalx
 /templates/definition/tariff/demo-dynamic-grid.yaml @Maschga @tilalx
 /templates/definition/tariff/demo-solar-forecast.yaml @Maschga @terrorobe @tilalx
