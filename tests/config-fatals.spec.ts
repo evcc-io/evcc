@@ -44,7 +44,7 @@ test.describe("fatal config handling", async () => {
 
     // remove meter
     await expect(page.getByTestId("fatal-error")).toBeVisible();
-    await expect(page.getByTestId("fatal-error")).toContainText(/Automatic restart in \d+:\d{2}/);
+    await expect(page.getByTestId("fatal-error")).toContainText(/Automatic restart in 1[45]:\d{2}/);
 
     // dismiss hides the banner; reload restores it while the error persists
     await page.getByRole("button", { name: "Dismiss" }).click();
