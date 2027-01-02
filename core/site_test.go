@@ -58,7 +58,7 @@ func TestSitePowerPriorityAdjustment(t *testing.T) {
 				batteryMeters: []config.Device[api.Meter]{config.NewStaticDevice(config.Named{}, bat)},
 				prioritySoc:   prioritySoc,
 			}
-			state, err := site.updateMeters()
+			state, _, err := site.updateMeters()
 			require.NoError(t, err)
 			state.excessDCPower = tc.excessDC
 
@@ -108,7 +108,7 @@ func TestSitePowerBatteryStart(t *testing.T) {
 				bufferSoc:      tc.bufferSoc,
 				bufferStartSoc: tc.bufferStart,
 			}
-			state, err := site.updateMeters()
+			state, _, err := site.updateMeters()
 			require.NoError(t, err)
 
 			res := site.sitePower(state, 0, 0)
@@ -306,6 +306,7 @@ func TestSiteSkipsDisabledDevices(t *testing.T) {
 	assert.Equal(t, 2e3, mm[0].Power)
 	assert.Equal(t, types.Measurement{Name: "pv2"}, mm[1])
 
-	assert.Error(t, site.updateGridMeter())
+	_, err := site.updateGridMeter()
+	assert.Error(t, err)
 	assert.Empty(t, site.curtailables())
 }

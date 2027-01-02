@@ -533,7 +533,7 @@ func testInstance(ctx context.Context, instance any) map[string]testResult {
 				makeResult("maxCurrent", val, nil)
 			}
 			if dev.HasMeter() {
-				err := dev.Update(nil)
+				err := dev.Update(nil, nil)
 				makeResult("power", dev.GetChargePower(), err)
 				makeResult("current", dev.GetMaxPhaseCurrent(), err)
 			}

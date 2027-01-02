@@ -93,7 +93,7 @@ func TestCircuitPower(t *testing.T) {
 		pm.EXPECT().CurrentPower().Return(tc.p, nil)
 		cm1.EXPECT().CurrentPower().Return(tc.c1, nil)
 		cm2.EXPECT().CurrentPower().Return(tc.c2, nil)
-		require.NoError(t, pc.Update(nil))
+		require.NoError(t, pc.Update(nil, nil))
 
 		assert.Equal(t, tc.res, c1.ValidatePower(tc.old, tc.new), tc)
 
@@ -135,7 +135,7 @@ func TestCircuitCurrents(t *testing.T) {
 		pm.MockPhaseCurrents.EXPECT().Currents().Return(tc.p, tc.p, tc.p, nil)
 		cm1.MockPhaseCurrents.EXPECT().Currents().Return(tc.c1, tc.c1, tc.c1, nil)
 		cm2.MockPhaseCurrents.EXPECT().Currents().Return(tc.c2, tc.c2, tc.c2, nil)
-		require.NoError(t, pc.Update(nil))
+		require.NoError(t, pc.Update(nil, nil))
 
 		assert.Equal(t, tc.res, c1.ValidateCurrent(tc.old, tc.new), tc)
 
@@ -234,7 +234,7 @@ func TestCircuitPowersFailure(t *testing.T) {
 	cm.MockMeter.EXPECT().CurrentPower().Return(0.0, nil)
 	cm.MockPhaseCurrents.EXPECT().Currents().Return(2.0, 5.0, 1.0, nil)
 
-	require.ErrorContains(t, pc.Update(nil), "circuit powers")
+	require.ErrorContains(t, pc.Update(nil, nil), "circuit powers")
 	assert.Equal(t, 5.0, c.GetMaxPhaseCurrent(), "unsigned current")
 	assert.Equal(t, 1000.0, pc.GetChargePower(), "parent updated")
 }
@@ -252,15 +252,151 @@ func TestCircuitPowerFailureTimeout(t *testing.T) {
 
 		cm.MockMeter.EXPECT().CurrentPower().Return(0.0, nil)
 		cm.MockPhaseCurrents.EXPECT().Currents().Return(0.0, 0.0, 0.0, nil)
-		require.NoError(t, c.Update(nil))
+		require.NoError(t, c.Update(nil, nil))
 
 		cm.MockMeter.EXPECT().CurrentPower().Return(0.0, errors.New("offline")).AnyTimes()
 
-		require.ErrorContains(t, c.Update(nil), "circuit power")
+		require.ErrorContains(t, c.Update(nil, nil), "circuit power")
 		assert.Equal(t, 16.0, c.ValidateCurrent(0, 16), "within timeout")
 
 		time.Sleep(2 * time.Minute)
-		require.ErrorContains(t, c.Update(nil), "circuit power")
+		require.ErrorContains(t, c.Update(nil, nil), "circuit power")
 		assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
+	})
+}
+
+func TestCircuitSharedGridMeter(t *testing.T) {
+	t.Run("root circuit reuses reading", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		gm := struct {
+			*api.MockMeter
+			*api.MockPhaseCurrents
+		}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+
+		c, err := New(util.NewLogger("foo"), "main", 20, 5000, gm, time.Minute)
+		require.NoError(t, err)
+
+		// no expectations set on gm: any call fails the test
+		grid := &api.MeterReading{
+			Meter:    gm,
+			Power:    1500,
+			Currents: []float64{-2, 7, 3},
+		}
+		require.NoError(t, c.Update(nil, grid))
+		assert.Equal(t, 1500.0, c.GetChargePower())
+		assert.Equal(t, 7.0, c.GetMaxPhaseCurrent())
+	})
+
+	t.Run("child circuit reuses reading and sibling reads directly", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		gm := struct {
+			*api.MockMeter
+			*api.MockPhaseCurrents
+		}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+		other := struct {
+			*api.MockMeter
+			*api.MockPhaseCurrents
+		}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+
+		root, err := New(util.NewLogger("foo"), "root", 0, 0, nil, time.Minute)
+		require.NoError(t, err)
+		childGrid, err := New(util.NewLogger("foo"), "grid", 20, 5000, gm, time.Minute)
+		require.NoError(t, err)
+		childOther, err := New(util.NewLogger("foo"), "other", 20, 5000, other, time.Minute)
+		require.NoError(t, err)
+		require.NoError(t, childGrid.setParent(root))
+		require.NoError(t, childOther.setParent(root))
+
+		// gm has no expectations: must never be read
+		other.MockMeter.EXPECT().CurrentPower().Return(500.0, nil).Times(1)
+		other.MockPhaseCurrents.EXPECT().Currents().Return(2.0, 1.0, 0.0, nil).Times(1)
+
+		grid := &api.MeterReading{
+			Meter:    gm,
+			Power:    1000,
+			Currents: []float64{4, 5, 3},
+		}
+		require.NoError(t, root.Update(nil, grid))
+		assert.Equal(t, 1000.0, childGrid.GetChargePower())
+		assert.Equal(t, 5.0, childGrid.GetMaxPhaseCurrent())
+		assert.Equal(t, 500.0, childOther.GetChargePower())
+		assert.Equal(t, 2.0, childOther.GetMaxPhaseCurrent())
+		assert.Equal(t, 1500.0, root.GetChargePower())
+		assert.Equal(t, 7.0, root.GetMaxPhaseCurrent())
+	})
+
+	t.Run("timeout after failed power", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			gm := struct {
+				*api.MockMeter
+				*api.MockPhaseCurrents
+			}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+
+			c, err := New(util.NewLogger("foo"), "circuit", 16, 4000, gm, time.Minute)
+			require.NoError(t, err)
+
+			// gm has no expectations: never read directly, even on error
+			require.NoError(t, c.Update(nil, &api.MeterReading{
+				Meter:    gm,
+				Power:    1000,
+				Currents: []float64{4, 4, 4},
+			}))
+
+			failed := &api.MeterReading{Meter: gm, Err: errors.New("offline")}
+			require.ErrorContains(t, c.Update(nil, failed), "circuit power")
+			assert.Equal(t, 12.0, c.ValidateCurrent(0, 16), "within timeout")
+			assert.Equal(t, 3000.0, c.ValidatePower(0, 3000), "within timeout")
+
+			time.Sleep(2 * time.Minute)
+			require.ErrorContains(t, c.Update(nil, failed), "circuit power")
+			assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
+			assert.Equal(t, 0.0, c.ValidatePower(0, 3000), "beyond timeout")
+		})
+	})
+
+	t.Run("timeout after failed currents", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			gm := struct {
+				*api.MockMeter
+				*api.MockPhaseCurrents
+			}{api.NewMockMeter(ctrl), api.NewMockPhaseCurrents(ctrl)}
+
+			c, err := New(util.NewLogger("foo"), "circuit", 16, 4000, gm, time.Minute)
+			require.NoError(t, err)
+
+			require.NoError(t, c.Update(nil, &api.MeterReading{
+				Meter:    gm,
+				Power:    1000,
+				Currents: []float64{4, 4, 4},
+			}))
+
+			missingCurrents := &api.MeterReading{Meter: gm, Power: 1200}
+			require.ErrorContains(t, c.Update(nil, missingCurrents), "circuit currents")
+			assert.Equal(t, 1200.0, c.GetChargePower(), "power updated")
+			assert.Equal(t, 12.0, c.ValidateCurrent(0, 16), "within timeout")
+
+			time.Sleep(2 * time.Minute)
+			require.ErrorContains(t, c.Update(nil, missingCurrents), "circuit currents")
+			assert.Equal(t, 1200.0, c.GetChargePower(), "power still updated")
+			assert.Equal(t, 0.0, c.ValidateCurrent(0, 16), "beyond timeout")
+		})
+	})
+
+	t.Run("ErrNotAvailable triggers overload without reading meter", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			gm := api.NewMockMeter(ctrl)
+
+			c, err := New(util.NewLogger("foo"), "circuit", 0, 4000, gm, time.Minute)
+			require.NoError(t, err)
+
+			require.NoError(t, c.Update(nil, &api.MeterReading{Meter: gm, Power: 1000}))
+
+			time.Sleep(2 * time.Minute)
+			require.ErrorContains(t, c.Update(nil, &api.MeterReading{Meter: gm, Err: api.ErrNotAvailable}), "circuit power")
+			assert.Equal(t, 0.0, c.ValidatePower(0, 1000), "beyond timeout")
+		})
 	})
 }
